@@ -1,0 +1,296 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>پنل مدیریت درخواستها</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Vazirmatn', Tahoma, sans-serif;
+    background: linear-gradient(-45deg, #e0e7ff, #f3e8ff, #dcfce7, #fef3c7);
+    background-size: 400% 400%;
+    animation: gradientBG 15s ease infinite;
+    color: #1e293b;
+    min-height: 100vh;
+    padding: 1.5rem;
+    direction: rtl;
+    position: relative;
+  }
+  @keyframes gradientBG {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  body::after {
+    content: '';
+    position: fixed; top: 0; left: -100%; width: 50%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+    pointer-events: none; z-index: 9999; animation: shine 6s infinite;
+  }
+  @keyframes shine { 0% { left: -100%; } 100% { left: 200%; } }
+
+  .wrap { max-width: 1000px; margin: auto; z-index: 10; position: relative; }
+
+  /* هدر وسطچین */
+  .header-box {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(147, 51, 234, 0.9));
+    padding: 1.5rem; border-radius: 16px; box-shadow: 0 8px 25px rgba(79, 70, 229, 0.3);
+    margin-bottom: 1rem; gap: 1rem;
+  }
+  .header-box img {
+    width: 90px; height: 90px; object-fit: contain;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3));
+    animation: floatLogo 3s ease-in-out infinite;
+  }
+  @keyframes floatLogo { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  .header-box h1 { margin: 0; color: #fff; font-size: 1.6rem; }
+
+  /* دکمههای زیر هدر */
+  .top-actions {
+    display: flex; justify-content: center; gap: 1rem; margin-bottom: 1.5rem;
+  }
+
+  /* کارتها */
+  .card {
+    background: linear-gradient(135deg, rgba(224, 231, 255, 0.95), rgba(243, 232, 255, 0.95));
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 1.5rem; border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(99, 102, 241, 0.15);
+    border: 2px solid #c7d2fe; margin-bottom: 1.5rem;
+    animation: fadeUp 0.6s ease-out forwards;
+  }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+  .btn {
+    padding: 0.6rem 1.2rem; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff;
+    font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.9rem;
+    transition: all 0.2s; box-shadow: 0 4px 10px rgba(99, 102, 241, 0.3);
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(99, 102, 241, 0.5); }
+  .btn.success { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); }
+  .btn.danger { background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 4px 10px rgba(239, 68, 68, 0.3); }
+  .btn.small { padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+
+  .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+
+  /* باکسهای درخواست */
+  .item {
+    background: linear-gradient(135deg, #e0e7ff, #f3e8ff);
+    border: 1px solid #c7d2fe; border-right: 6px solid #6366f1;
+    border-radius: 12px; padding: 1rem; margin-bottom: 0.8rem;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;
+    transition: all 0.2s; box-shadow: 0 4px 10px rgba(99, 102, 241, 0.1);
+  }
+  .item:hover { transform: translateX(-5px); box-shadow: 0 6px 15px rgba(99, 102, 241, 0.2); }
+
+  .status { padding: 0.3rem 0.8rem; border-radius: 8px; font-size: 0.8rem; font-weight: 800; display: inline-block; }
+  .s-pending { background: #fef3c7; color: #92400e; }
+  .s-approved { background: #dcfce7; color: #166534; }
+  .s-rejected { background: #fee2e2; color: #991b1b; }
+  .s-other { background: #e2e8f0; color: #475569; }
+
+  .mono { font-family: 'Consolas', monospace; direction: ltr; font-size: 0.85rem; color: #4f46e5; font-weight: bold; }
+  .hidden { display: none !important; }
+  pre { background: #1e293b; color: #e2e8f0; padding: 1rem; border-radius: 10px; font-size: 0.8rem; overflow: auto; direction: ltr; text-align: left; }
+  .summary-box { background: rgba(255,255,255,0.7); padding: 1rem; border-radius: 12px; margin: 0.5rem 0; line-height: 1.9; white-space: pre-wrap; border: 1px solid #c7d2fe; }
+  .file-item { background: #fff; padding: 0.6rem 1rem; border-radius: 8px; margin: 0.4rem 0; display: flex; justify-content: space-between; align-items: center; border: 1px solid #e2e8f0; }
+  .msg { padding: 0.8rem; border-radius: 10px; margin: 0.8rem 0; font-size: 0.9rem; font-weight: 700; text-align: center; }
+  .msg.err { background: rgba(239,68,68,.15); color: #dc2626; }
+  .msg.ok { background: rgba(34,197,94,.15); color: #16a34a; }
+
+  @media (max-width: 600px) {
+    body { padding: 0.5rem; }
+    .top-actions { flex-direction: column; }
+    .item { flex-direction: column; align-items: flex-start; }
+    .btn { width: 100%; }
+  }
+  /* انیمیشن چشمک زدن برای دکمه رسید گزارش */
+  @keyframes pulse-green {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); transform: scale(1); }
+    50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); transform: scale(1.05); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); transform: scale(1); }
+  }
+  .btn-blink {
+    animation: pulse-green 1.5s infinite;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  
+  <!-- هدر -->
+  <div class="header-box">
+    <img src="/logo.png" alt="لوگو">
+    <h1>پنل مدیریت درخواستها</h1>
+  </div>
+  
+  <!-- ماولهای خروج و رسید گزارش -->
+  <div class="top-actions">
+    <button class="btn danger" id="btnLogout"> خروج</button>
+    <button class="btn btn-blink" style="background: linear-gradient(135deg, #10b981, #059669);" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); document.getElementById('reqList').scrollIntoView({behavior: 'smooth'});">  گزارش جدید رسید (اینجا کلیک کنید)</button>
+  </div>
+
+  <div id="msg" class="msg hidden"></div>
+
+  <!-- باکس درخواستها -->
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:1rem">
+      <h2 style="font-size:1.1rem;color:#4f46e5;">درخواستهای دریافتی</h2>
+      <button class="btn small" id="btnRefresh" style="background: linear-gradient(135deg, #0ea5e9, #0284c7);"> بهروزرسانی لیست</button>
+    </div>
+    <div id="reqList">در حال بارگذاری...</div>
+  </div>
+
+  <!-- جزئیات درخواست -->
+  <div class="card hidden" id="detailCard">
+    <div class="row" style="justify-content:space-between;margin-bottom:1rem">
+      <h2 style="font-size:1.1rem;color:#4f46e5;" id="detailTitle">جزئیات درخواست</h2>
+      <button class="btn small" onclick="document.getElementById('detailCard').classList.add('hidden')">بستن</button>
+    </div>
+    <div id="detailContent"></div>
+  </div>
+
+  <!-- فایل تحویل -->
+  <div class="card hidden" id="deliverCard">
+    <h2 style="font-size:1.1rem;color:#22c55e;margin-bottom:1rem;"> فایل تحویل نهایی</h2>
+    <div id="deliverContent"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('gw_owner_token');
+
+function showMsg(text, type) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = 'msg ' + (type || 'ok');
+  m.classList.remove('hidden');
+  setTimeout(() => m.classList.add('hidden'), 5000);
+}
+async function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({}, opts.headers, { 'x-owner-token': token });
+  const r = await fetch(path, opts);
+  if (r.status === 401) { localStorage.removeItem('gw_owner_token'); location.reload(); return { ok:false }; }
+  return r.json();
+}
+function statusClass(s) { return 's-' + (s || 'other'); }
+
+async function checkAuth() {
+  const r = await api('/api/owner/requests');
+  if (!r.ok) { location.href = '/login.html'; return false; }
+  return true;
+}
+
+// نمایش  درخواست آخر و بقیه در کشویی
+async function loadRequests() {
+  const d = await api('/api/owner/requests');
+  if (!d.ok) { $('reqList').innerHTML = '<span class="msg err">خطا در دریافت</span>'; return; }
+  if (d.requests.length === 0) { $('reqList').textContent = 'هیچ درخواستی ثبت نشده.'; return; }
+  
+  const recent = d.requests.slice(0, 5);
+  const older = d.requests.slice(5);
+
+  let html = recent.map(r =>
+    '<div class="item">' +
+      '<div><b class="mono">' + r.id + '</b>  <span class="status ' + statusClass(r.status) + '">' + r.status + '</span><br><span style="font-size:.85rem;color:#64748b">' + (r.text_content || 'بدون متن').slice(0, 80) + '</span></div>' +
+      '<div class="row"><button class="btn small" onclick="window.showDetail(\'' + r.id + '\')">مشاهده</button></div>' +
+    '</div>'
+  ).join('');
+
+  if (older.length > 0) {
+    html += '<details style="margin-top:1rem;cursor:pointer;">' +
+      '<summary style="font-weight:bold;color:#4f46e5;padding:0.5rem;background:rgba(255,255,255,0.5);border-radius:8px;">مشاهده درخواستهای قدیمیتر (' + older.length + ' مورد)</summary>' +
+      '<div style="margin-top:0.5rem;">' +
+      older.map(r =>
+        '<div class="item">' +
+          '<div><b class="mono">' + r.id + '</b>  <span class="status ' + statusClass(r.status) + '">' + r.status + '</span></div>' +
+          '<div class="row"><button class="btn small" onclick="window.showDetail(\'' + r.id + '\')">مشاهده</button></div>' +
+        '</div>'
+      ).join('') +
+      '</div></details>';
+  }
+  $('reqList').innerHTML = html;
+}
+
+window.showDetail = async function(reqId) {
+  $('detailCard').classList.remove('hidden');
+  $('detailTitle').textContent = 'درخواست ' + reqId;
+  $('detailContent').innerHTML = 'در حال بارگذاری...';
+  $('deliverCard').classList.add('hidden');
+
+  const d = await api('/api/owner/request/' + reqId);
+  if (!d.ok) { $('detailContent').innerHTML = '<span class="msg err">خطا</span>'; return; }
+  const r = d.request;
+
+  let html = '<div><b class="mono">' + r.id + '</b>  <span class="status ' + statusClass(r.status) + '">' + r.status + '</span></div>';
+  html += '<div style="margin:.5rem 0"><b>متن درخواست:</b> ' + (r.text_content || '') + '</div>';
+
+  if (d.summaries && d.summaries.length > 0) {
+    html += '<h3 style="margin:.8rem 0 .4rem;font-size:.95rem;color:#4f46e5;">خلاصه درخواست (نسخه ' + d.summaries[0].version + ')</h3>';
+    try {
+      const content = JSON.parse(d.summaries[0].content_json);
+      html += '<div class="summary-box">' + (content.summary || '') + '</div>';
+    } catch { html += '<div class="summary-box"></div>'; }
+  }
+
+  if (d.files && d.files.length > 0) {
+    html += '<h3 style="margin:.8rem 0 .4rem;font-size:.95rem;color:#4f46e5;">مدارک پیوست (' + d.files.length + ')</h3>';
+    for (const f of d.files) {
+      html += '<div class="file-item"><span><b>' + f.original_name + '</b> (' + Math.round(f.size_bytes/1024) + 'KB)</span><span class="status ' + statusClass(f.status) + '">' + f.status + '</span></div>';
+    }
+  }
+
+  html += '<h3 style="margin:1rem 0 .4rem;font-size:.95rem;color:#4f46e5;">تصمیم ادمین</h3>';
+  html += '<div class="row" style="flex-wrap: wrap; gap: 0.5rem;">';
+  html += '<button class="btn success" onclick="window.adminApprove(\'' + reqId + '\')"> تأیید و ارسال به هوش</button>';
+  html += '<button class="btn danger" onclick="window.adminReject(\'' + reqId + '\')"> رد درخواست</button>';
+  html += '<button class="btn" style="background: linear-gradient(135deg, #0ea5e9, #0284c7);" onclick="window.open(\'/lab_review.html?reqId=' + reqId + '\', \'_blank\')"> مشاهده گزارش آزمایشگاه</button>';
+  html += '</div>';
+
+  $('detailContent').innerHTML = html;
+}
+
+window.adminApprove = async function(reqId) {
+  if (!confirm('درخواست ' + reqId + ' تأیید شود و برای پردازش به هوش سپرده شود')) return;
+  showMsg('در حال ارسال به هوش... (این ممکن است کمی طول بکشد)', 'warn');
+  
+  // فراخوانی API جدید که هوش را اجرا میکند
+  const d = await api('/api/owner/lab-report/' + reqId, { method:'GET' });
+  
+  if (d.ok) {
+    showMsg(' گزارش هوش با موفقیت تولید شد. در حال انتقال به صفحه آزمایشگاه...', 'ok');
+    // انتقال ادمین به صفحه گزارش آزمایشگاه
+    setTimeout(() => {
+      window.open('/lab_review.html?reqId=' + reqId, '_blank');
+      loadRequests(); // بهروزرسانی لیست
+      $('detailCard').classList.add('hidden'); // بستن جزئیات
+    }, 1000);
+  } else {
+    showMsg('خطا در پردازش هوش: ' + (d.error || ''), 'err');
+  }
+}
+
+window.adminReject = async function(reqId) {
+  if (!confirm('درخواست ' + reqId + ' رد شود')) return;
+  const d = await api('/api/owner/request/' + reqId + '/reject', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  if (d.ok) { showMsg(' درخواست رد شد', 'warn'); loadRequests(); }
+  else { showMsg('خطا: ' + (d.error || ''), 'err'); }
+}
+
+$('btnRefresh').onclick = loadRequests;
+$('btnLogout').onclick = async () => { await api('/api/owner/logout', { method:'POST' }); localStorage.removeItem('gw_owner_token'); location.href = '/login.html'; };
+
+(async () => { if (await checkAuth()) loadRequests(); })();
+</script>
+</body>
+</html>
+
+
+

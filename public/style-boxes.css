@@ -1,0 +1,63 @@
+﻿/* ===== چهار باکس صفحه دستیار — هر کدام رنگ و فونت متفاوت ===== */
+
+/* ۱. هدر — آبی نیلی فونت ضخیم */
+.chat-header {
+  background: linear-gradient(135deg, #4f46e5, #6366f1) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: 0 12px 35px rgba(79, 70, 229, 0.35) !important;
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+}
+.chat-header .chat-title h2 { color: #ffffff !important; font-weight: 900 !important; font-size: 1.25rem !important; }
+.chat-header .chat-icon { color: #fde68a !important; -webkit-text-fill-color: #fde68a !important; }
+
+/* ۲. چت — صورتی ملایم فونت خوانا */
+.chat {
+  background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 100%) !important;
+  border: 2px solid #fbcfe8 !important;
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+}
+.chat .bubble.agent {
+  background: #ffffff !important;
+  color: #831843 !important;
+  border: 1px solid #f9a8d4 !important;
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+  font-weight: 500 !important;
+  line-height: 1.8 !important;
+}
+.chat .bubble.owner {
+  background: linear-gradient(135deg, #db2777, #ec4899) !important;
+  color: #ffffff !important;
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+  font-weight: 600 !important;
+}
+
+/* ۳. کامپوزر — فیروزهای فونت تازه */
+.composer {
+  background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%) !important;
+  border: 2px solid #a5f3fc !important;
+  box-shadow: 0 12px 35px rgba(6, 182, 212, 0.25) !important;
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+}
+.composer textarea {
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+  border: 2px solid #67e8f9 !important;
+  background: #ffffff !important;
+  color: #164e63 !important;
+  font-size: 1rem !important;
+}
+.composer textarea:focus { border-color: #06b6d4 !important; box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.15) !important; }
+.composer .btn.primary { background: linear-gradient(135deg, #0891b2, #06b6d4) !important; font-family: 'Vazirmatn', Tahoma, sans-serif !important; font-weight: 800 !important; }
+.composer .btn.ghost { background: #cffafe !important; color: #0e7490 !important; font-family: 'Vazirmatn', Tahoma, sans-serif !important; font-weight: 700 !important; }
+
+/* ۴. بارگذاری — کهربایی فونت متفاوت */
+.upload-card {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border: 2px solid #fde68a !important;
+  box-shadow: 0 12px 35px rgba(245, 158, 11, 0.2) !important;
+  font-family: 'Vazirmatn', Tahoma, sans-serif !important;
+}
+.upload-card .upload-title { color: #92400e !important; font-weight: 900 !important; font-size: 1rem !important; }
+.upload-card .upload-hint { color: #b45309 !important; }
+.upload-card .file-btn { background: #ffffff !important; color: #92400e !important; border: 2px dashed #f59e0b !important; font-weight: 800 !important; }
+.upload-card .btn.ghost { background: #fef3c7 !important; color: #92400e !important; font-weight: 700 !important; }

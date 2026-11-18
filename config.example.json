@@ -1,0 +1,38 @@
+{
+  "owner": {
+    "password_sha256": "REPLACE_WITH_SHA256_OF_YOUR_PASSWORD",
+    "must_change_password": true,
+    "note": "برای تنظیم رمز مالک، هش SHA256 رمز خود را در password_sha256 قرار دهید. مثال: echo -n 'yourpassword' | sha256sum"
+  },
+  "server": {
+    "port": 8100,
+    "host": "127.0.0.1"
+  },
+  "upload": {
+    "max_size_bytes": 52428800,
+    "allowed_extensions": [
+      ".docx", ".doc", ".pdf", ".xlsx", ".xls", ".pptx", ".ppt",
+      ".txt", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
+      ".mp4", ".mov", ".avi", ".mkv", ".mp3", ".wav",
+      ".zip", ".rar", ".7z"
+    ],
+    "rejected_extensions": [
+      ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
+      ".msi", ".dll", ".scr", ".com", ".pif"
+    ]
+  },
+  "research": {
+    "enabled": false,
+    "note": "پژوهش اینترنتی تا مجوز صریح مالک غیرفعال است."
+  },
+  "rules": {
+    "reject_topics": [
+      "هک", "نفوذ", "کرک", "بدافزار", "سلاح", "مواد منفجره",
+      "فیشینگ", "کلاهبرداری", "تبعیض", "ترور"
+    ],
+    "support_topics": [
+      "صلح", "کمک به مناطق محروم", "رفع فقر", "رفع تبعیض",
+      "حقوق بشر", "محیط زیست", "آموزش عمومی"
+    ]
+  }
+}

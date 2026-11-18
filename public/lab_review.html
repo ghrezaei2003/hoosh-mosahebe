@@ -1,0 +1,202 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ارسال به آزمایشگاه  هوش مصاحبهگر</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Vazirmatn', Tahoma, sans-serif;
+    background: linear-gradient(-45deg, #e0e7ff, #f3e8ff, #dcfce7, #fef3c7);
+    background-size: 400% 400%;
+    animation: gradientBG 15s ease infinite;
+    color: #1e293b;
+    min-height: 100vh;
+    padding: 1.5rem;
+    direction: rtl;
+    position: relative;
+  }
+  @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+  body::after {
+    content: ''; position: fixed; top: 0; left: -100%; width: 50%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+    pointer-events: none; z-index: 9999; animation: shine 6s infinite;
+  }
+  @keyframes shine { 0% { left: -100%; } 100% { left: 200%; } }
+
+  .wrap { max-width: 900px; margin: auto; z-index: 10; position: relative; }
+  
+  /* هدر */
+  .header-box {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(147, 51, 234, 0.9));
+    padding: 1.5rem; border-radius: 16px; box-shadow: 0 8px 25px rgba(79, 70, 229, 0.3);
+    margin-bottom: 1.5rem; gap: 1rem;
+  }
+  .header-box img {
+    width: 90px; height: 90px; object-fit: contain;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3)); animation: floatLogo 3s ease-in-out infinite;
+  }
+  @keyframes floatLogo { 0% { transform: translateY(0); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0); } }
+  .header-box h1 { color: #fff; font-size: 1.6rem; margin: 0; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+
+  /* کارتها */
+  .card {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 1.5rem; border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    border: 2px solid #c7d2fe; margin-bottom: 1.5rem;
+    animation: fadeUp 0.6s ease-out forwards;
+  }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+  .btn {
+    padding: 0.8rem 1.5rem; border: none; border-radius: 12px; color: #fff;
+    font-weight: 800; font-family: inherit; font-size: 1rem; cursor: pointer;
+    transition: all 0.2s; text-decoration: none; display: inline-block; text-align: center;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-primary { background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 4px 10px rgba(99, 102, 241, 0.3); }
+  .btn-success { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); }
+  .btn-warning { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3); }
+
+  /* محتوای گزارش */
+  .report-text {
+    background: #f8fafc; padding: 1.5rem; border-radius: 12px; border: 1px solid #e2e8f0;
+    font-size: 1rem; line-height: 1.8; white-space: pre-wrap; margin-bottom: 1.5rem;
+    max-height: 400px; overflow-y: auto;
+  }
+
+  /* پیوستها */
+  .file-list { display: flex; flex-direction: column; gap: 0.8rem; }
+  .file-item {
+    background: #f1f5f9; padding: 1rem; border-radius: 10px;
+    display: flex; justify-content: space-between; align-items: center;
+    border: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;
+  }
+  .file-info { display: flex; align-items: center; gap: 0.8rem; }
+  .file-icon { font-size: 1.5rem; }
+
+  .msg { padding: 1rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.95rem; font-weight: 700; text-align: center; }
+  .msg.ok { background: rgba(34,197,94,.15); color: #16a34a; }
+  .msg.err { background: rgba(239,68,68,.15); color: #dc2626; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    body { padding: 0.5rem; }
+    .header-box { padding: 1rem; }
+    .header-box h1 { font-size: 1.2rem; }
+    .card { padding: 1rem; }
+    .file-item { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-box">
+    <img src="/logo.png" alt="لوگو">
+    <h1>صفحه ارسال به آزمایشگاه</h1>
+  </div>
+
+  <div id="msg" class="msg hidden"></div>
+
+  <!-- کارت گزارش هوش -->
+  <div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+      <h2 style="font-size: 1.2rem; color: #4f46e5; margin: 0;">گزارش تحلیلی هوش (IbnSina & Qwen)</h2>
+      <button class="btn btn-primary" id="btnDownloadText" style="padding: 0.5rem 1rem; font-size: 0.85rem;"> دانلود متن گزارش</button>
+    </div>
+    <div class="report-text" id="reportText">در حال دریافت گزارش از هوش...</div>
+  </div>
+
+
+
+  <!-- دکمه بازگشت -->
+  <div style="text-align: center; margin-top: 2rem;">
+    <a href="/owner.html" class="btn btn-warning"> بازگشت به پنل مدیریت</a>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const urlParams = new URLSearchParams(window.location.search);
+const reqId = urlParams.get('reqId');
+let token = localStorage.getItem('gw_owner_token');
+let reportData = null;
+
+if (!token) {
+  $('msg').className = 'msg err';
+  $('msg').textContent = 'خطای احراز هویت: لطفا دوباره وارد شوید.';
+  $('msg').classList.remove('hidden');
+  setTimeout(() => { window.location.href = '/login.html'; }, 2000);
+} else if (!reqId) {
+  $('msg').className = 'msg err';
+  $('msg').textContent = 'خطا: شناسه درخواست یافت نشد.';
+  $('msg').classList.remove('hidden');
+} else {
+  loadLabReport();
+}
+
+async function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({}, opts.headers, { 'x-owner-token': token });
+  const r = await fetch(path, opts);
+  if (r.status === 401) { localStorage.removeItem('gw_owner_token'); location.href = '/login.html'; return { ok: false }; }
+  return r.json();
+}
+
+async function loadLabReport() {
+  $('msg').className = 'msg hidden';
+  try {
+    // فرض بر این است که یک API برای دریافت خروجی نهایی هوش داریم
+    // اگر در بکاند شما این API نام دیگری دارد مسیر زیر را تغییر دهید
+    const r = await api('/api/owner/lab-report/' + reqId);
+    
+    if (!r.ok) {
+      $('msg').className = 'msg err';
+      $('msg').textContent = 'خطا در دریافت اطلاعات: ' + (r.error || 'یافت نشد');
+      $('msg').classList.remove('hidden');
+      return;
+    }
+
+    // خواندن گزارش از خروجی جدید API
+    if (r.report) {
+      $('reportText').textContent = r.report.final_report || 'گزارشی یافت نشد.';
+      reportData = r.report;
+    } else {
+      $('reportText').textContent = 'هنوز گزارشی از هوش برای این درخواست تولید نشده است.';
+    }
+
+
+
+  } catch (e) {
+    $('msg').className = 'msg err';
+    $('msg').textContent = 'خطای شبکه: ' + e.message;
+    $('msg').classList.remove('hidden');
+  }
+}
+
+// دانلود متن
+$('btnDownloadText').onclick = () => {
+  if (!reportData) {
+    alert('گزارشی برای دانلود موجود نیست.');
+    return;
+  }
+  const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'report_' + reqId + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+
+</script>
+</body>
+</html>
+

@@ -1,0 +1,64 @@
+# Dependencies
+node_modules/
+
+# Database (contains real user data — do NOT commit)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
+# Uploaded files (user data — do NOT commit)
+uploads/quarantine/*
+!uploads/quarantine/.gitkeep
+
+# Configuration (contains password hash — do NOT commit)
+config.json
+
+# Model files (large binaries, not source code)
+models/*.gguf
+
+# Backup files (development artifacts)
+**/*.bak_*
+**/*.bak-*
+**/*.bak_pre_*
+
+# Backup folder (contains DB snapshots with user data)
+backups/*.db
+
+# Debug/fix scripts (root-level development artifacts)
+/check_*.js
+/fix_*.js
+/show_*.js
+/step*_*.js
+/connect_*.js
+/disable_*.js
+/add_smart_interview.js
+/debug_interview.js
+/test_overlay.js
+/test_upload.*
+/save_error.js
+/final_check.js
+/final_get_rulebased.js
+
+# Diagnostic text dumps
+/code_dump*.txt
+/diag3.txt
+/fix_report.txt
+/full_dump.txt
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*~
+backup_before_*/
+backups/
+quarantine/
+*.docx

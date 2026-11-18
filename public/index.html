@@ -1,0 +1,176 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>هوش مصاحبهگر  فضای ایدهها</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+<style>
+  :root {
+    --bg-gradient: linear-gradient(135deg, #e0e7ff 0%, #f3e8ff 100%);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Vazirmatn', Tahoma, sans-serif;
+    background: var(--bg-gradient);
+    height: 100vh; /* ارتفاع دقیقا صفحه */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem;
+    overflow: hidden; /* جلوگیری از اسکرول */
+    position: relative;
+  }
+  
+  /* لایه براق روی کل صفحه */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: linear-gradient(135deg, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0) 45%, rgba(255,255,255,0) 55%, rgba(255,255,255,0.2) 100%);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* پوستر با ورود آهسته از راست */
+  .poster-container {
+    width: 100%;
+    max-width: 320px; /* کوچکتر شد */
+    margin-bottom: 0.5rem;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+    animation: slideInRightSlow 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    opacity: 0;
+    transform: translateX(100px);
+  }
+  .poster-container img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  @keyframes slideInRightSlow { to { opacity: 1; transform: translateX(0); } }
+
+  /* کانتینر مرکزی برای باکسها */
+  .content-wrapper {
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem; /* فاصله کمتر */
+    animation: fadeUp 0.8s ease-out 0.3s forwards;
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+  /* استایل عمومی باکسها (کوچکتر) */
+  .box {
+    padding: 0.6rem 0.8rem;
+    border-radius: 10px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.06);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    border: 1px solid rgba(255,255,255,0.4);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    line-height: 1.4;
+  }
+  .box:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.1); }
+  .box-icon { font-size: 1.2rem; }
+
+  /* عنوان با ورود از چپ */
+  .title-box {
+    background: linear-gradient(90deg, #4f46e5, #9333ea);
+    color: white;
+    font-size: 1.1rem;
+    font-weight: 900;
+    justify-content: center;
+    animation: slideInLeft 1s cubic-bezier(0.16, 1, 0.3, 1) 0.4s forwards;
+    opacity: 0;
+    transform: translateX(-100px);
+  }
+  @keyframes slideInLeft { to { opacity: 1; transform: translateX(0); } }
+
+  /* باکسهای رنگی */
+  .box-blue { background: linear-gradient(135deg, #e0f2fe, #bae6fd); color: #0c4a6e; border-right: 4px solid #0284c7; font-size: 0.9rem; font-weight: 700; justify-content: center; }
+  .box-purple { background: linear-gradient(135deg, #f3e8ff, #e9d5ff); color: #4c1d95; border-right: 4px solid #9333ea; font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 0.8rem; text-align: justify; }
+  .box-orange { background: linear-gradient(135deg, #fef3c7, #fde68a); color: #78350f; border-right: 4px solid #d97706; font-family: Tahoma, sans-serif; font-size: 0.8rem; }
+  .box-green { background: linear-gradient(135deg, #dcfce7, #bbf7d0); color: #14532d; border-right: 4px solid #16a34a; font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 0.8rem; }
+  .box-red { background: linear-gradient(135deg, #fee2e2, #fecaca); color: #7f1d1d; border-right: 4px solid #dc2626; font-family: Arial, sans-serif; font-size: 0.8rem; }
+
+  /* دکمه به عنوان باکس */
+  .btn {
+    background: linear-gradient(135deg, #6366f1, #a855f7);
+    color: white;
+    font-size: 1rem;
+    font-weight: 900;
+    justify-content: center;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 4px 15px rgba(168, 85, 247, 0.4);
+    padding: 0.7rem;
+  }
+  .btn:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 8px 20px rgba(168, 85, 247, 0.6); }
+
+  /* موبایل */
+  @media (max-width: 600px) {
+    .poster-container { max-width: 260px; }
+    .content-wrapper { gap: 0.4rem; }
+    .box { padding: 0.5rem; gap: 0.4rem; }
+    .title-box { font-size: 1rem; }
+    .box-purple, .box-orange, .box-green, .box-red { font-size: 0.75rem; line-height: 1.3; }
+    .box-icon { font-size: 1rem; }
+    .btn { padding: 0.6rem; font-size: 0.9rem; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="poster-container">
+    <img src="/poster.png" alt="سامانه مدیریت درخواستها">
+  </div>
+
+  <div class="content-wrapper">
+    <div class="box title-box"> به درگاه هوشمند رفع نیاز خوش آمدید </div>
+    <div class="box box-blue">درخواست نیاز یا ایده هایت را با ما در میان بگذار</div>
+    <div class="box box-purple">
+      <div class="box-icon"></div>
+      <div>اینجا فضایی است برای گفتمان. کافی است به زبان خودت بگویی چه در ذهن داری. دستیار ما با چند پرسش کوتاه و هدفمند کمکت میکند تا ایده هایت را روشنتر ببینی و در پایان خلاصه ای دقیق برای تأیید خودت آماده میکند.</div>
+    </div>
+    <div class="box box-orange">
+      <div class="box-icon"></div>
+      <div>لازم نیست همه چیز را از قبل بدانی. هر جا مطمئن نبودی همانجا بگو «نمیدانم»  همین هم یک پاسخ ارزشمند است.</div>
+    </div>
+    <div class="box box-green">
+      <div class="box-icon"></div>
+      <div>اطلاعاتت فقط برای بررسی همین درخواست استفاده میشود</div>
+    </div>
+    <div class="box box-red">
+      <div class="box-icon"></div>
+      <div>هر چیزی که مجاز به گفتنش نیستی را نگو</div>
+    </div>
+    <a href="/interview.html" id="startBtn" class="box btn">شروع گفتوگو </a>
+  </div>
+
+  <script>
+    document.getElementById('startBtn').onclick = async function(e) {
+      e.preventDefault();
+      const r = await fetch('/api/request/start', { method: 'POST' });
+      if (!r.ok) throw new Error('HTTP ' + r.status); const d = await r.json();
+      if (d.ok && d.public_token) {
+        localStorage.setItem('gw_token', d.public_token);
+        window.location.href = '/interview.html?token=' + d.public_token;
+      } else {
+        alert('پاسخ سرور: ' + JSON.stringify(d));
+      }
+    };
+  </script>
+</body>
+</html>
+
+
+
+
+

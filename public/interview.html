@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مصاحبه گر هوشمند درخواست ها و فضای کشف ایده ها</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+<style>
+  :root { --primary: #6366f1; --primary-hover: #4f46e5; --text-main: #1e293b; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Vazirmatn', Tahoma, sans-serif; background: linear-gradient(-45deg, #e0e7ff, #f3e8ff, #dcfce7, #fef3c7); background-size: 400% 400%; animation: gradientBG 15s ease infinite; color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 1rem; overflow-x: hidden; position: relative; }
+  @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+  body::after { content: ''; position: fixed; top: 0; left: -100%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent); pointer-events: none; z-index: 9999; animation: shine 6s infinite; }
+  @keyframes shine { 0% { left: -100%; } 100% { left: 200%; } }
+  .wrap { width: 100%; max-width: 650px; z-index: 10; }
+  .header-box { display: flex; align-items: center; justify-content: center; gap: 1.5rem; padding: 1.5rem 2rem; margin-bottom: 1rem; background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(147, 51, 234, 0.9)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 20px; box-shadow: 0 10px 30px rgba(79, 70, 229, 0.4); border: 2px solid rgba(255,255,255,0.3); }
+  .header-box img { width: 120px; height: 120px; object-fit: contain; border-radius: 50%; background: transparent; animation: floatLogo 3s ease-in-out infinite; filter: drop-shadow(0 10px 15px rgba(0,0,0,0.4)); }
+  @keyframes floatLogo { 0% { transform: translateY(0px); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0px); } }
+  .header-box h1 { font-size: 1.6rem; color: #ffffff; text-shadow: 0 2px 4px rgba(0,0,0,0.3); font-weight: 900; margin: 0; line-height: 1.4; }
+  #trackingCard { border: 2px dashed #6366f1; background: rgba(224, 231, 255, 0.8); text-align: center; margin-bottom: 1.5rem; }
+  .card { background: linear-gradient(135deg, rgba(224, 231, 255, 0.95), rgba(243, 232, 255, 0.95)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 1.5rem; border-radius: 20px; box-shadow: 0 10px 30px rgba(99, 102, 241, 0.15); border: 2px solid #c7d2fe; margin-bottom: 1rem; position: relative; animation: borderGlow 4s linear infinite; }
+  @keyframes borderGlow { 0% { box-shadow: 0 0 10px rgba(99, 102, 241, 0.2), 0 10px 30px rgba(0,0,0,0.08); border-color: #c7d2fe; } 50% { box-shadow: 0 0 20px rgba(168, 85, 247, 0.4), 0 10px 30px rgba(0,0,0,0.08); border-color: #e9d5ff; } 100% { box-shadow: 0 0 10px rgba(99, 102, 241, 0.2), 0 10px 30px rgba(0,0,0,0.08); border-color: #c7d2fe; } }
+  .chat { max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.8rem; margin-bottom: 1rem; padding-right: 0.5rem; }
+  .msg { padding: 0.6rem 1rem; border-radius: 12px; font-size: 0.9rem; max-width: 85%; line-height: 1.5; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+  .msg.agent { background: linear-gradient(135deg, #e0e7ff, #c7d2fe); color: #3730a3; align-self: flex-start; border-bottom-right-radius: 2px; font-weight: 700; }
+  .msg.owner { background: linear-gradient(135deg, #dcfce7, #bbf7d0); color: #166534; align-self: flex-end; border-bottom-left-radius: 2px; }
+  #questionBox { background: linear-gradient(135deg, #f3e8ff, #e9d5ff); color: #4c1d95; padding: 1rem; border-radius: 12px; font-size: 1.05rem; font-weight: 800; margin-bottom: 1rem; border-right: 6px solid #9333ea; box-shadow: 0 6px 15px rgba(147, 51, 234, 0.15); transition: all 0.3s ease; }
+  textarea { width: 100%; padding: 1rem; border-radius: 12px; border: 1px solid #c7d2fe; background: rgba(255, 255, 255, 0.9); font-family: inherit; font-size: 0.95rem; resize: vertical; min-height: 80px; margin-bottom: 1rem; transition: all 0.3s; }
+  textarea:focus { outline: none; border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+  .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; justify-content: center; }
+  select { padding: 0.6rem 1rem; border-radius: 10px; border: 1px solid #c7d2fe; background: rgba(255, 255, 255, 0.9); font-family: inherit; font-size: 0.85rem; font-weight: 700; color: #4f46e5; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+  .btn { padding: 0.7rem 1.5rem; border-radius: 12px; border: none; color: white; font-weight: 800; font-family: inherit; font-size: 0.95rem; cursor: pointer; transition: all 0.2s; }
+  .btn:hover { transform: translateY(-3px); }
+  .btn:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; transform: none; color: #94a3b8; }
+  .btn-send { background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4); }
+  .btn-unknown { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4); }
+  .btn-success { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4); }
+  .btn-edit { background: linear-gradient(135deg, #f43f5e, #e11d48); box-shadow: 0 4px 15px rgba(244, 63, 94, 0.4); }
+  .btn-upload { background: linear-gradient(135deg, #0ea5e9, #0284c7); box-shadow: 0 4px 15px rgba(14, 165, 233, 0.4); }
+  .small { font-size: 0.85rem; color: #64748b; text-align: center; margin-top: 0.5rem; }
+  .error { color: #dc2626; font-weight: bold; }
+  .ok { color: #16a34a; font-weight: bold; }
+  .hidden { display: none !important; }
+  #fileInput { margin-bottom: 0.8rem; font-size: 0.85rem; }
+  .file-item { background: rgba(255, 255, 255, 0.8); padding: 0.6rem; border-radius: 8px; margin-bottom: 0.4rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; border: 1px solid #e2e8f0; }
+  .status.pending { background: #fef3c7; color: #92400e; padding: 0.1rem 0.5rem; border-radius: 6px; font-size: 0.75rem; font-weight: bold; }
+  #summaryText { background: rgba(255, 255, 255, 0.8); padding: 1rem; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 0.95rem; line-height: 1.7; margin-bottom: 1rem; white-space: pre-wrap; }
+  @media (max-width: 600px) { body { padding: 0.5rem; } .header-box { flex-direction: column; text-align: center; padding: 0.8rem; } .header-box h1 { font-size: 1.2rem; } .card { padding: 1rem; } #questionBox { font-size: 0.95rem; padding: 0.8rem; } .row { flex-direction: column; align-items: stretch; } .btn { width: 100%; } select { width: 100%; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-box">
+    <img src="/logo.png" alt="لوگو">
+    <h1>مصاحبه گر هوشمند درخواست ها و فضای کشف ایده ها</h1>
+  </div>
+
+  <div class="card" id="trackingCard">
+    <h2 style="font-size: 1.1rem; color: #4f46e5; margin-bottom: 0.8rem;">پیگیری درخواست قبلی</h2>
+    <p class="small" style="margin-bottom: 1rem;">اگر قبلا درخواستی ثبت کرده اید کد رهگیری خود را وارد کنید:</p>
+    <div style="display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
+      <input type="text" id="trackingInput" placeholder="کد رهگیری..." style="padding: 0.6rem; border-radius: 8px; border: 1px solid #c7d2fe; font-family: monospace; direction: ltr; text-align: center; flex: 1; min-width: 200px; outline: none;">
+      <button id="btnTrack" class="btn btn-send" style="padding: 0.6rem 1.5rem;">مشاهده وضعیت</button>
+    </div>
+    <div id="trackingMsg" class="small" style="margin-top: 0.8rem;"></div>
+  </div>
+
+  <div id="msg" class="small" style="margin-bottom:0.5rem;"></div>
+
+  <div class="card" id="chatCard">
+    <div class="chat" id="chat"></div>
+    <div id="questionBox">در حال آمادهسازی...</div>
+    <textarea id="answerInput" placeholder="پاسخ خود را اینجا بنویسید..." disabled></textarea>
+    <div class="row">
+      <select id="claimType">
+        <option value="reported_fact">واقعیت گزارش شده</option>
+        <option value="hypothesis">فرضیه</option>
+        <option value="ambiguity">ابهام</option>
+        <option value="owner_decision">تصمیم مالک</option>
+        <option value="model_suggestion">پیشنهاد مدل</option>
+      </select>
+      <button id="btnSend" class="btn btn-send" disabled>ارسال</button>
+      <button id="btnUnknown" class="btn btn-unknown" disabled>نمیدانم</button>
+    </div>
+    <div class="small" id="chatMsg"></div>
+  </div>
+
+  <div class="card hidden" id="summaryCard">
+    <h2 style="font-size:1.2rem; margin-bottom:1rem; color:#4f46e5; text-align:center;">خلاصه درخواست شما</h2>
+    <div id="summaryText"></div>
+    <div class="row">
+      <button id="btnApprove" class="btn btn-success"> تایید خلاصه</button>
+      <button id="btnEdit" class="btn btn-edit"> ویرایش</button>
+    </div>
+    <div id="summaryMsg" class="small"></div>
+  </div>
+
+  <div class="card hidden" id="editCard">
+    <h2 style="font-size:1.2rem; margin-bottom:1rem; color:#4f46e5; text-align:center;">ویرایش خلاصه</h2>
+    <textarea id="editSummary" style="min-height: 150px;"></textarea>
+    <div class="row">
+      <button id="btnSaveEdit" class="btn btn-send">ذخیره تغییرات</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="uploadCard">
+    <h2 style="font-size:1.2rem; margin-bottom:1rem; color:#4f46e5; text-align:center;">پیوست مدارک (اختیاری)</h2>
+    <div class="small" style="margin-bottom:1rem;">حداکثر  فایل -  مگابایت هر فایل</div>
+    <input type="file" id="fileInput" multiple />
+    <div class="row" style="margin-bottom:1rem;">
+      <button id="btnUpload" class="btn btn-upload">بارگذاری فایلها</button>
+    </div>
+    <div id="fileList"></div>
+    <div class="row" style="margin-top:1.5rem;">
+      <button id="btnSubmit" class="btn btn-success">ارسال نهایی</button>
+    </div>
+    <div id="uploadMsg" class="small"></div>
+  </div>
+
+  <div class="card hidden" id="doneCard" style="text-align:center;">
+    <h2 style="font-size:1.3rem; color:#16a34a; margin-bottom:0.5rem;"> درخواست شما با موفقیت ثبت شد</h2>
+    <p class="small" style="line-height:1.6; margin-bottom: 1rem;">لطفا کد رهگیری زیر را ذخیره کنید. با این کد میتوانید وضعیت درخواست خود را پیگیری کرده و نتیجه نهایی را دریافت کنید.</p>
+    
+    <div style="background: #e0e7ff; border: 2px dashed #6366f1; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem;">
+      <div style="font-size: 0.9rem; color: #4f46e5; margin-bottom: 0.5rem;">کد رهگیری شما:</div>
+      <div id="trackingCode" style="font-size: 1.2rem; font-weight: bold; font-family: monospace; direction: ltr; color: #1e293b;"></div>
+    </div>
+
+    <a href="/review.html" id="btnGoToReview" class="btn btn-send" style="text-decoration:none; display:inline-block; margin-top:0.5rem;">مشاهده صفحه پیگیری</a>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const urlParams = new URLSearchParams(window.location.search);
+const token = urlParams.get('token') || localStorage.getItem('gw_token');
+
+if (!token) {
+  document.body.innerHTML = '<div style="padding:2rem;text-align:center;font-family:Vazirmatn"><h2 style="color:#dc2626">خطا: توکن یافت نشد</h2><p>URL: ' + window.location.href + '</p><a href="/" style="color:#6366f1">بازگشت به خوشآمد</a></div>';
+  throw new Error('no token');
+}
+localStorage.setItem('gw_token', token);
+let lastKey = null;
+let currentSummaryId = null;
+let uploadedFiles = [];
+
+function showMsg(text, isErr) {
+  $('msg').innerHTML = '<span class="' + (isErr?'error':'ok') + '">' + text + '</span>';
+}
+async function api(path, opts) {
+  opts = opts || {};
+  opts.cache = 'no-store';
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (data.ok === undefined) data.ok = r.ok;
+  return { status: r.status, data };
+}
+
+function renderAnswers(answers) {
+  const chat = $('chat');
+  chat.innerHTML = '';
+  const labels = { subject:'موضوع', goal:'هدف', users:'کاربران', current:'وضعیت فعلی', constraints:'محدودیتها', features:'امکانات', security:'امنیت', infra:'زیرساخت', platforms:'بسترها', timeline:'زمان', concerns:'نگرانیها', future_needs:'نیازهای آینده', creative_ideas:'ایدههای خلاقانه', project_type:'نوع پروه' };
+  for (const [k,v] of Object.entries(answers || {})) {
+    const d1 = document.createElement('div'); d1.className='msg agent'; d1.textContent = labels[k] || k; chat.appendChild(d1);
+    const d2 = document.createElement('div'); d2.className='msg owner'; d2.textContent = v.value + (v.certainty==='unknown' ? ' (نامشخص)' : ''); chat.appendChild(d2);
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function load() {
+  try {
+    const r = await api('/api/request/' + token);
+    if (!r.data.ok) {
+      $('msg').innerHTML = '<span class="error">خطا در بارگذاری: ' + JSON.stringify(r.data).slice(0, 100) + '</span>';
+      return;
+    }
+    const d = r.data;
+    renderAnswers(d.answers);
+    
+    // کد عیبیاب: خواندن متن سوال از هر دو کلید q و question
+    if (d.next) {
+      const questionText = d.next.q || d.next.question || "سوال بعدی...";
+      lastKey = d.next.key;
+      $('questionBox').textContent = questionText;
+      $('answerInput').disabled = false; $('btnUnknown').disabled = false; $('btnSend').disabled = false;
+    } else {
+      lastKey = null;
+      $('questionBox').textContent = 'مصاحبه کامل شد  خلاصه را ببینید';
+      $('answerInput').disabled = true; $('btnUnknown').disabled = true; $('btnSend').disabled = true;
+      $('chatCard').classList.add('hidden');
+      await loadSummary();
+    }
+  } catch (e) {
+    $('msg').innerHTML = '<span class="error">خطای شبکه: ' + e.message + '</span>';
+  }
+}
+
+async function send(value, certainty) {
+  if (!lastKey) return;
+  const r = await api('/api/request/' + token + '/answer', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ key: lastKey, value, certainty: certainty || 'reported' })
+  });
+  if (!r.data.ok) { showMsg('خطا: ' + (r.data.error || ''), true); return; }
+  $('answerInput').value = '';
+  await load();
+}
+
+$('btnSend').onclick = () => { const v=$('answerInput').value.trim(); if(!v){showMsg('پاسخ خالی است',true);return;} send(v,'reported'); };
+$('btnUnknown').onclick = () => send('نمیدانم','unknown');
+
+async function loadSummary() {
+  $('summaryCard').classList.remove('hidden');
+  $('summaryText').textContent = 'در حال دریافت خلاصه...';
+  const r = await api('/api/request/' + token + '/summary', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  if (!r.data.ok) { $('summaryMsg').innerHTML = '<span class="error">خطا: ' + (r.data.error || '') + '</span>'; return; }
+  currentSummaryId = r.data.summary_id;
+  $('summaryText').textContent = r.data.content;
+}
+
+$('btnApprove').onclick = async () => {
+  if (!currentSummaryId) return;
+  const r = await api('/api/summary/' + currentSummaryId + '/approve', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token }) });
+  if (r.data.ok) {
+    $('summaryMsg').innerHTML = '<span class="ok"> خلاصه تأیید شد  مدارک را پیوست کنید</span>';
+    $('uploadCard').classList.remove('hidden');
+    $('summaryCard').classList.add('hidden');
+  } else { $('summaryMsg').innerHTML = '<span class="error">خطا: ' + (r.data.error || '') + '</span>'; }
+};
+
+$('btnEdit').onclick = () => {
+  const t = $('summaryText').textContent;
+  $('editSummary').value = t;
+  $('editCard').classList.remove('hidden');
+  $('summaryCard').classList.add('hidden');
+};
+
+$('btnSaveEdit').onclick = async () => {
+  const note = $('editSummary').value;
+  const r = await api('/api/summary/' + currentSummaryId + '/revision', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ note }) });
+  if(r.data.ok) {
+    $('editCard').classList.add('hidden');
+    $('chatCard').classList.remove('hidden');
+    $('questionBox').textContent = 'در حال بازگشت به مصاحبه...';
+    await load();
+  }
+};
+
+$('btnUpload').onclick = async () => {
+  const files = $('fileInput').files;
+  if (!files || files.length === 0) { $('uploadMsg').innerHTML = '<span class="error">فایلی انتخاب نشده</span>'; return; }
+  if (uploadedFiles.length + files.length > 5) { $('uploadMsg').innerHTML = '<span class="error">حداکثر  فایل</span>'; return; }
+  
+  $('uploadMsg').innerHTML = '<span class="ok">در حال بارگذاری...</span>';
+  for (const f of files) {
+    const fd = new FormData(); fd.append('file', f);
+    const r = await fetch('/api/request/' + token + '/upload', { method:'POST', body: fd });
+    const d = await r.json();
+    if (d.ok) {
+      uploadedFiles.push(d);
+      $('fileList').innerHTML += '<div class="file-item"><span>' + f.name + ' (' + Math.round(f.size/1024) + 'KB)</span><span class="status pending">قرنطینه</span></div>';
+    } else {
+      $('uploadMsg').innerHTML = '<span class="error">خطا در ' + f.name + ': ' + (d.error || '') + '</span>';
+    }
+  }
+  if(uploadedFiles.length > 0) $('uploadMsg').innerHTML = '<span class="ok"> ' + uploadedFiles.length + ' فایل بارگذاری شد</span>';
+};
+
+$('btnSubmit').onclick = async () => {
+  const btn = btnSubmit;
+  btn.disabled = true;
+  uploadMsg.textContent = 'Generating final report...';
+  try {
+    const r = await api('/api/request/' + token + '/send-to-ai', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    if (!r.data || !r.data.ok) throw new Error((r.data && r.data.error) || 'Report generation failed');
+    uploadCard.classList.add('hidden');
+    doneCard.classList.remove('hidden');
+    trackingCode.textContent = token;
+    btnGoToReview.href = '/review.html?token=' + encodeURIComponent(token);
+  } catch (e) {
+    uploadMsg.textContent = 'Error: ' + e.message;
+    btn.disabled = false;
+  }
+};
+
+$('btnTrack').onclick = () => {
+  const code = $('trackingInput').value.trim();
+  if (!code) { $('trackingMsg').innerHTML = '<span class="error">لطفا کد رهگیری را وارد کنید.</span>'; return; }
+  localStorage.setItem('gw_token', code);
+  window.location.href = '/review.html?token=' + code;
+};
+
+load();
+</script>
+</body>
+</html>

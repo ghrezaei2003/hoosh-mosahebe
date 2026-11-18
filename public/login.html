@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>ورود مالک</title>
+<style>
+  body{font-family:Tahoma;background:#0f172a;color:#e2e8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+  .card{background:#1e293b;padding:2rem;border-radius:12px;width:340px;border:1px solid #334155}
+  h1{font-size:1.1rem;color:#38bdf8;text-align:center;margin-bottom:1.2rem}
+  input{width:100%;padding:.7rem;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-family:inherit;margin-bottom:1rem;box-sizing:border-box;direction:ltr}
+  button{width:100%;padding:.7rem;border:none;border-radius:8px;background:#0ea5e9;color:#0f172a;font-weight:700;font-family:inherit;cursor:pointer;font-size:.95rem}
+  button:hover{background:#38bdf8}
+  #msg{margin-top:1rem;text-align:center;font-size:.85rem;padding:.5rem;border-radius:6px}
+  .err{background:rgba(239,68,68,.2);color:#fca5a5}
+  .ok{background:rgba(34,197,94,.2);color:#86efac}
+</style>
+</head>
+<body>
+<form class="card" id="f">
+  <h1>🔐 ورود به پنل مالک</h1>
+  <input type="password" id="pwd" placeholder="رمز مالک" required autofocus>
+  <button type="submit" id="btn">ورود</button>
+  <div id="msg"></div>
+</form>
+<script>
+document.getElementById('f').onsubmit = async function(e) {
+  e.preventDefault();
+  var p = document.getElementById('pwd').value;
+  var btn = document.getElementById('btn');
+  var msg = document.getElementById('msg');
+  if (!p) { msg.className='err'; msg.textContent='رمز را وارد کنید'; return; }
+  btn.disabled = true; btn.textContent = 'در حال ورود...';
+  try {
+    var r = await fetch('/api/owner/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({password: p})
+    });
+    var d = await r.json();
+    if (r.ok && d.ok && d.token) {
+      localStorage.setItem('gw_owner_token', d.token);
+      msg.className='ok'; msg.textContent='ورود موفق — انتقال...';
+      setTimeout(function(){ location.href='/owner.html'; }, 400);
+    } else {
+      msg.className='err'; msg.textContent='رمز نادرست' + (d.error?' ('+d.error+')':'');
+      btn.disabled = false; btn.textContent = 'ورود';
+    }
+  } catch(err) {
+    msg.className='err'; msg.textContent='خطای شبکه: ' + err.message;
+    btn.disabled = false; btn.textContent = 'ورود';
+  }
+};
+</script>
+</body>
+</html>
