@@ -98,7 +98,7 @@
 
 <div class="wrap">
   <div class="header-box">
-    <img src="/logo.png" alt="لوگو">
+    <picture class="brand-logo"><source type="image/webp" srcset="/logo.webp"><img src="/logo.png" alt="لوگو"></picture>
     <h1>صفحه ارسال به آزمایشگاه</h1>
   </div>
 
@@ -107,9 +107,14 @@
   <!-- کارت گزارش هوش -->
   <div class="card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
-      <h2 style="font-size: 1.2rem; color: #4f46e5; margin: 0;">گزارش تحلیلی هوش (IbnSina & Qwen)</h2>
-      <button class="btn btn-primary" id="btnDownloadText" style="padding: 0.5rem 1rem; font-size: 0.85rem;"> دانلود متن گزارش</button>
+      <h2 style="font-size: 1.2rem; color: #4f46e5; margin: 0;">سند مهندسی و شروع ساخت محصول</h2>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+        <button class="btn btn-warning" id="btnRebuildReport" style="padding: 0.5rem 1rem; font-size: 0.85rem;">بازسازی عمیق گزارش</button>
+        <button class="btn btn-success" id="btnDownloadWord" style="padding: 0.5rem 1rem; font-size: 0.85rem;">دانلود سند Word</button>
+        <button class="btn btn-primary" id="btnDownloadText" style="padding: 0.5rem 1rem; font-size: 0.85rem;">دانلود گزارش (JSON)</button>
+      </div>
     </div>
+    <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.8rem;flex-wrap:wrap;"><label for="reportVersion">نسخه گزارش:</label><select id="reportVersion" style="padding:.5rem;border:1px solid #cbd5e1;border-radius:8px;max-width:100%;"></select></div>
     <div class="report-text" id="reportText">در حال دریافت گزارش از هوش...</div>
   </div>
 
@@ -149,12 +154,12 @@ async function api(path, opts) {
   return r.json();
 }
 
-async function loadLabReport() {
+async function loadLabReport(versionId) {
   $('msg').className = 'msg hidden';
   try {
-    // فرض بر این است که یک API برای دریافت خروجی نهایی هوش داریم
-    // اگر در بکاند شما این API نام دیگری دارد مسیر زیر را تغییر دهید
-    const r = await api('/api/owner/lab-report/' + reqId);
+    // دریافت گزارش ذخیره‌شده از API مجاز مالک
+    const versionQuery = versionId ? '?version=' + encodeURIComponent(versionId) : '';
+    const r = await api('/api/owner/lab-report/' + reqId + versionQuery);
     
     if (!r.ok) {
       $('msg').className = 'msg err';
@@ -163,12 +168,56 @@ async function loadLabReport() {
       return;
     }
 
-    // خواندن گزارش از خروجی جدید API
+    // Render a compact product-build handoff; do not repeat the interview as a second report.
     if (r.report) {
-      $('reportText').textContent = r.report.final_report || 'گزارشی یافت نشد.';
       reportData = r.report;
+      const versionSelect = $('reportVersion');
+      if (r.history && r.history.length) {
+        versionSelect.innerHTML = '';
+        r.history.forEach(item => {
+          const option = document.createElement('option');
+          option.value = item.id;
+          option.textContent = 'نسخه ' + item.version + ' — ' + item.status + ' — ' + new Date(item.created_at).toLocaleString('fa-IR');
+          option.selected = item.id === r.report.meta?.report_id;
+          versionSelect.appendChild(option);
+        });
+      }
+      const p = r.report.project_profile || {};
+      const sources = r.report.sources || [];
+      const sections = [
+        'سند مهندسی و شروع ساخت محصول',
+        'شناسه درخواست: ' + (r.report.meta?.request_id || reqId),
+        'نوع پروژه: ' + (p.category_label || 'تعیین نشده') + ' | مقیاس: ' + (p.scale || 'نامشخص'),
+        'حوزه: ' + (p.domain || 'تعیین نشده'),
+        '',
+        'تصمیم و آمادگی ساخت',
+        r.report.executive_summary || 'ثبت نشده',
+        '',
+        'مشخصات و نقشه ساخت',
+        r.report.analysis || 'تحلیل مهندسی در دسترس نیست.',
+        '',
+        'یافته‌های وب‌گردی فنی',
+        r.report.web_research || 'پرونده پژوهش وب موجود نیست.',
+        '',
+        'منابع و پیوندها',
+        ...sources.map((x,i) => '[' + (x.id || ('S'+(i+1))) + '] ' + x.title + ' — ' + x.url),
+        '',
+        'کنترل کیفیت و آمادگی',
+        'وضعیت: ' + (r.report.quality_gate?.readiness || 'ارزیابی نشده'),
+        'وضعیت بازبین مستقل: ' + (r.report.reviewer_status || 'اجرا نشده'),
+        'موانع عبور: ' + ((r.report.quality_gate?.blockers || []).join('، ') || 'موردی ثبت نشده'),
+        r.report.reviewer_findings || 'بازبین مستقل جداگانه تنظیم نشده است.',
+        '',
+        'وضعیت استخراج پیوست‌ها',
+        ...(r.report.attachments || []).map(x => x.name + ': ' + (x.extraction_status || (x.content_extracted ? 'extracted' : 'not_extracted'))),
+        '',
+        'محدودیت‌های مؤثر بر شروع ساخت',
+        ...(r.report.limitations || [])
+      ];
+      $('reportText').textContent = sections.join('\n');
+
     } else {
-      $('reportText').textContent = 'هنوز گزارشی از هوش برای این درخواست تولید نشده است.';
+      $('reportText').textContent = 'برای این درخواست گزارش پژوهشی ثبت نشده است.';
     }
 
 
@@ -180,19 +229,85 @@ async function loadLabReport() {
   }
 }
 
-// دانلود متن
-$('btnDownloadText').onclick = () => {
-  if (!reportData) {
-    alert('گزارشی برای دانلود موجود نیست.');
-    return;
+
+$('reportVersion').onchange = () => loadLabReport($('reportVersion').value);
+
+$('btnRebuildReport').onclick = async () => {
+  if (!confirm('بازسازی گزارش، یک بار دیگر از هوش مصنوعی و جست‌وجوی وب استفاده می‌کند و ممکن است مقدار کمی از اعتبار API مصرف کند. ادامه می‌دهید؟')) return;
+  const button = $('btnRebuildReport');
+  button.disabled = true;
+  button.textContent = 'در حال بازسازی گزارش...';
+  $('msg').className = 'msg';
+  $('msg').textContent = 'تحلیل عمیق در حال اجراست؛ این صفحه را نبندید.';
+  $('msg').classList.remove('hidden');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 180000);
+  try {
+    const response = await fetch('/api/owner/lab-report/' + encodeURIComponent(reqId) + '/rebuild', {
+      method: 'POST',
+      headers: { 'x-owner-token': token, 'Content-Type': 'application/json' },
+      signal: controller.signal
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || 'بازسازی گزارش ناموفق بود');
+    reportData = result.report;
+    $('msg').className = 'msg ok';
+    $('msg').textContent = 'گزارش جدید با موفقیت ساخته شد.';
+    $('msg').classList.remove('hidden');
+    await loadLabReport();
+  } catch (error) {
+    $('msg').className = 'msg err';
+    $('msg').textContent = error.name === 'AbortError' ? 'زمان انتظار برای بازسازی تمام شد؛ وضعیت گزارش را از پنل بررسی کنید.' : error.message;
+    $('msg').classList.remove('hidden');
+  } finally {
+    clearTimeout(timeout);
+    button.disabled = false;
+    button.textContent = 'بازسازی عمیق گزارش';
   }
-  const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
+};
+
+// دانلود نسخه داده‌ای برای بایگانی و انتقال ماشینی
+$('btnDownloadText').onclick = () => {
+  if (!reportData) { alert('گزارشی برای دانلود موجود نیست.'); return; }
+  const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = 'report_' + reqId + '.json';
-  a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = 'product_build_brief_' + reqId + '.json';
+  a.click(); URL.revokeObjectURL(url);
+};
+
+// دانلود سند قابل بازشدن در Microsoft Word
+$('btnDownloadWord').onclick = () => {
+  if (!reportData) { alert('گزارشی برای دانلود موجود نیست.'); return; }
+  const p = reportData.project_profile || {};
+  const sources = reportData.sources || [];
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const paragraphize = value => esc(value).split(/\r?\n/).map(line => {
+    const t = line.trim();
+    if (!t) return '<p class="gap"></p>';
+    if (t.startsWith('### ')) return '<h3>' + t.slice(4) + '</h3>';
+    if (t.startsWith('## ')) return '<h2>' + t.slice(3) + '</h2>';
+    if (t.startsWith('# ')) return '<h1>' + t.slice(2) + '</h1>';
+    if (/^[-*] /.test(t)) return '<p class="bullet">• ' + t.slice(2) + '</p>';
+    return '<p>' + t + '</p>';
+  }).join('');
+  const html = '<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl;text-align:right;line-height:1.8;color:#172033}h1{font-size:20pt;color:#243b75}h2{font-size:15pt;color:#294b91;border-bottom:1px solid #ccd5e5;padding-bottom:5px;margin-top:22px}h3{font-size:13pt}p{margin:5px 0;white-space:pre-wrap}.meta{background:#eef2ff;padding:12px;border:1px solid #ccd5e5}.bullet{padding-right:18px}.gap{height:5px}</style></head><body>' +
+    '<h1>سند مهندسی و شروع ساخت محصول</h1><div class="meta"><b>شناسه درخواست:</b> ' + esc(reportData.meta?.request_id || reqId) +
+    '<br><b>نوع پروژه:</b> ' + esc(p.category_label || 'تعیین نشده') +
+    '<br><b>مقیاس:</b> ' + esc(p.scale || 'نامشخص') +
+    '<br><b>حوزه:</b> ' + esc(p.domain || 'تعیین نشده') + '</div>' +
+    '<h2>۱. تصمیم و آمادگی ساخت</h2>' + paragraphize(reportData.executive_summary || '') +
+    '<h2>۲. سند طراحی و مهندسی</h2>' + paragraphize(reportData.analysis || '') +
+    '<h2>۳. یافته‌های وب‌گردی فنی</h2>' + paragraphize(reportData.web_research || '') +
+    '<h2>۴. منابع و پیوندها</h2>' + sources.map((x,i)=>'<p>['+esc(x.id || ('S'+(i+1)))+'] '+esc(x.title)+' — '+esc(x.url)+'</p>').join('') +
+    (reportData.reviewer_findings ? '<h2>۵. کنترل کیفیت</h2>'+paragraphize(reportData.reviewer_findings) : '') +
+    ((reportData.limitations||[]).length ? '<h2>محدودیت‌ها</h2>'+paragraphize(reportData.limitations.join('\n')) : '') +
+    '</body></html>';
+  const blob = new Blob(['\ufeff', html], {type:'application/msword;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'product_build_brief_' + reqId + '.doc';
+  a.click(); URL.revokeObjectURL(url);
 };
 
 

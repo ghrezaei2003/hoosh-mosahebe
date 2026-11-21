@@ -1,0 +1,24 @@
+name: Research pipeline tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, improve/research-quality-and-evidence]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: node --check scripts/optimize-images.js
+      - run: node scripts/check-optimized-images.js
+      - run: npm test
+      - run: node --check server/researcher.js
+      - run: node --check server/index.js
+      - name: Check research page JavaScript
+        run: node -e "const fs=require('fs');const h=fs.readFileSync('public/lab_review.html','utf8');const s=h.match(/<script>([\\s\\S]*?)<\\/script>/);if(!s)throw Error('script not found');new Function(s[1]);"

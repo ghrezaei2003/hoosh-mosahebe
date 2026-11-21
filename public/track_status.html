@@ -99,7 +99,7 @@
 
 <div class="wrap">
   <div class="header-box">
-    <img src="/logo.png" alt="لوگو">
+    <picture class="brand-logo"><source type="image/webp" srcset="/logo.webp"><img src="/logo.png" alt="لوگو"></picture>
     <h1>پیگیری وضعیت درخواست</h1>
   </div>
 
@@ -109,17 +109,28 @@
     <input type="text" id="trackingInput" placeholder="کد رهگیری..." style="text-align: center; direction: ltr; font-family: monospace;">
     <button class="btn btn-primary" id="btnSearch"> مشاهده وضعیت</button>
     <div id="searchMsg" class="small"></div>
+    <div class="nav-actions" style="display:flex;gap:.6rem;margin-top:1rem;flex-wrap:wrap;">
+      <a id="resumeInterview" class="btn btn-success hidden" href="#" style="text-decoration:none;flex:1;">پیگیری درخواست ذخیره‌شده</a>
+    </div>
   </div>
 
   <div class="card hidden" id="statusCard">
     <h2>وضعیت درخواست شما</h2>
     <div id="statusDisplay"></div>
+    <div id="deliverySection" class="hidden" style="margin-top:1rem;padding-top:1rem;border-top:1px solid #e2e8f0;">
+      <p style="font-weight:bold;color:#065f46;margin-bottom:.8rem;">فایل نهایی آماده دریافت است.</p>
+      <a id="btnDownloadDelivery" class="btn btn-success" href="#" style="display:inline-block;text-decoration:none;">دریافت مستقیم فایل نهایی</a>
+    </div>
     <div id="emailSection" class="hidden" style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #e2e8f0;">
-      <p style="font-weight: bold; color: #065f46; margin-bottom: 1rem;"> درخواست شما آماده تحویل است!</p>
-      <p class="small" style="margin-bottom: 1rem;">لطفا ایمیل خود را وارد کنید تا محصول نهایی به آدرس شما ارسال شود.</p>
+      <p style="font-weight: bold; color: #065f46; margin-bottom: 1rem;">تأیید نهایی انجام شده است. برای دریافت فایل نهایی، نشانی ایمیل خود را ثبت کنید.</p>
+      <p class="small" style="margin-bottom: 1rem;">این بخش فقط پس از تأیید نهایی ادمین فعال می‌شود.</p>
       <input type="email" id="emailInput" placeholder="example@email.com" style="text-align: center; direction: ltr;">
       <button class="btn btn-success" id="btnSendEmail"> ارسال ایمیل</button>
       <div id="emailMsg" class="small"></div>
+    </div>
+    <div class="nav-actions" style="display:flex;gap:.6rem;margin-top:1.2rem;flex-wrap:wrap;">
+      <a id="resumeInterviewFromStatus" class="btn btn-primary hidden" href="#" style="text-decoration:none;flex:1;">ادامه مصاحبه ناتمام</a>
+      <a href="/exit.html" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:14px 18px;box-sizing:border-box;border:2px solid #0f766e;border-radius:10px;background:#0f766e;color:#ffffff !important;font-weight:700;font-size:16px;text-decoration:none;text-align:center;opacity:1;visibility:visible;">خروج از پیگیری</a>
     </div>
   </div>
 </div>
@@ -133,10 +144,30 @@ $('btnSearch').onclick = async () => {
   const code = $('trackingInput').value.trim();
   if (!code) { $('searchMsg').innerHTML = '<span class="error">لطفا کد رهگیری را وارد کنید.</span>'; return; }
   
-  $('searchMsg').innerHTML = 'در حال جستجو...';
+  $('btnSearch').disabled = true;
+  $('searchMsg').textContent = 'در حال جستجو...';
+  // پاک‌سازی وضعیت قبلی: فرم ایمیل و لینک تحویل هرگز نباید برای کد رهگیری بعدی باقی بمانند.
+  $('deliverySection').classList.add('hidden');
+  $('emailSection').classList.add('hidden');
+  $('btnDownloadDelivery').href = '#';
+  $('emailInput').value = '';
+  $('emailInput').disabled = false;
+  $('btnSendEmail').disabled = false;
+  $('emailMsg').textContent = '';
   try {
-    const r = await fetch('/api/request/' + code + '/status');
-    const d = await r.json();
+    let r, d, lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 25000);
+      try {
+        r = await fetch('/api/request/' + encodeURIComponent(code) + '/status', { cache: 'no-store', headers: { 'Accept': 'application/json' }, signal: controller.signal });
+        d = await r.json().catch(() => ({}));
+        if (r.ok || r.status === 400 || r.status === 404) break;
+        lastError = new Error(d.error || 'status_http_' + r.status);
+      } catch (error) { lastError = error; }
+      finally { clearTimeout(timer); }
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+    }
+    if (!r || !r.ok) throw lastError || new Error((d && d.error) || 'status_unavailable');
     
     if (!d.ok) {
       $('searchMsg').innerHTML = '<span class="error">کد رهگیری یافت نشد.</span>';
@@ -144,34 +175,56 @@ $('btnSearch').onclick = async () => {
     }
     
     currentToken = code;
+    $('resumeInterviewFromStatus').classList.toggle('hidden', !['in_progress','awaiting_summary_approval'].includes(d.status));
+    $('resumeInterviewFromStatus').href = '/interview.html?token=' + encodeURIComponent(code);
     $('searchMsg').innerHTML = '';
     $('searchCard').classList.add('hidden');
     $('statusCard').classList.remove('hidden');
     
     // نمایش وضعیت
     const statusMap = {
-      'in_progress': { text: 'در حال مصاحبه', class: 'status-pending' },
-      'awaiting_summary_approval': { text: 'در انتظار تایید خلاصه', class: 'status-pending' },
-      'summary_approved': { text: 'تایید شده - در انتظار بررسی', class: 'status-approved' },
-      'research_permitted': { text: 'در حال پردازش توسط هوش', class: 'status-processing' },
-      'research_completed': { text: 'در حال پردازش نهایی', class: 'status-processing' },
-      'ready_for_delivery': { text: 'آماده تحویل', class: 'status-ready' },
-      'approved': { text: 'تایید نهایی شده', class: 'status-approved' },
-      'rejected': { text: 'رد شده', class: 'status-rejected' },
-      'blocked': { text: 'مسدود شده', class: 'status-rejected' }
+      'in_progress': { text: 'مصاحبه در حال انجام است.', class: 'status-pending' },
+      'awaiting_summary_approval': { text: 'خلاصه در انتظار تأیید شماست.', class: 'status-pending' },
+      'summary_approved': { text: 'خلاصه تأیید شده است؛ پژوهش هنوز آغاز نشده است.', class: 'status-approved' },
+      'research_permitted': { text: 'پژوهش هوش مصنوعی در حال اجراست.', class: 'status-processing' },
+      'research_completed': { text: 'پژوهش هوش مصنوعی انجام شده است.', class: 'status-processing' },
+      'research_packet_prepared': { text: 'بسته پژوهش آماده است؛ اجرای پژوهش هنوز آغاز نشده است.', class: 'status-pending' },
+      'submitted': { text: 'درخواست ثبت شده است؛ وضعیت مرحله بعد در حال بررسی است.', class: 'status-pending' },
+      'ready_for_delivery': { text: 'گزارش آماده تحویل است.', class: 'status-ready' },
+      'approved': { text: 'تأیید نهایی شده است.', class: 'status-approved' },
+      'rejected': { text: 'درخواست رد شده است.', class: 'status-rejected' },
+      'blocked': { text: 'درخواست متوقف شده و نیازمند بررسی است.', class: 'status-rejected' }
     };
-    
-    const st = statusMap[d.status] || { text: d.status, class: 'status-pending' };
-    $('statusDisplay').innerHTML = '<div class="status-badge ' + st.class + '">' + st.text + '</div>';
+    const st = statusMap[d.status] || { text: 'وضعیت درخواست: ' + d.status, class: 'status-pending' };
+    const workflowText = d.workflow?.label || st.text;
+    const workflowCode = d.workflow?.code || d.status;
+    const workflowClass = workflowCode.includes('failed') || workflowCode.includes('not_authorized') ? 'status-rejected' : workflowCode.includes('research') ? 'status-processing' : st.class;
+    $('statusDisplay').innerHTML = '<div class="status-badge ' + workflowClass + '">' + workflowText + '</div>';
     
     // اگر آماده تحویل بود فرم ایمیل را نشان بده
-    if (d.status === 'ready_for_delivery' || d.status === 'approved') {
+    if (d.status === 'ready_for_delivery') {
+      $('deliverySection').classList.remove('hidden');
+      $('btnDownloadDelivery').href = '/api/request/' + encodeURIComponent(code) + '/delivery';
       $('emailSection').classList.remove('hidden');
+      if (d.email) $('emailInput').value = d.email;
     }
   } catch (e) {
-    $('searchMsg').innerHTML = '<span class="error">خطای شبکه: ' + e.message + '</span>';
-  }
+    const msg = e.name === 'AbortError' ? 'پاسخ سرور پس از چند تلاش دریافت نشد.' : (e.message === 'not_found' ? 'کد رهگیری در سامانه پیدا نشد.' : 'سرویس وضعیت موقتاً پاسخ‌گو نیست.');
+    $('searchMsg').innerHTML = '<span class="error">' + msg + ' اطلاعات درخواست شما حذف نشده است؛ چند لحظه بعد دوباره تلاش کنید.</span>';
+  } finally { $('btnSearch').disabled = false; }
 };
+
+const initialTrackingCode = new URLSearchParams(window.location.search).get('token');
+if (initialTrackingCode) {
+  $('trackingInput').value = initialTrackingCode;
+  $('btnSearch').click();
+} else {
+  const savedToken = localStorage.getItem('gw_token');
+  if (savedToken) {
+    $('resumeInterview').classList.remove('hidden');
+    $('resumeInterview').href = '/track_status.html?token=' + encodeURIComponent(savedToken);
+  }
+}
 
 // ارسال ایمیل
 $('btnSendEmail').onclick = async () => {
@@ -188,9 +241,13 @@ $('btnSendEmail').onclick = async () => {
     const d = await r.json();
     
     if (d.ok) {
-      $('emailMsg').innerHTML = '<span class="ok"> ایمیل شما ثبت شد. لطفا به صفحه پست الکترونیک خود مراجعه کنید.</span>';
-      $('emailInput').disabled = true;
-      $('btnSendEmail').disabled = true;
+      if (d.email_sent) {
+        $('emailMsg').innerHTML = '<span class="ok">لینک دریافت فایل به ایمیل شما ارسال شد.</span>';
+        $('emailInput').disabled = true;
+        $('btnSendEmail').disabled = true;
+      } else {
+        $('emailMsg').innerHTML = '<span class="ok">نشانی ذخیره شد؛ ارسال ایمیل خودکار هنوز تنظیم نشده است. فایل را از دکمه دریافت مستقیم بگیرید.</span>';
+      }
     } else {
       $('emailMsg').innerHTML = '<span class="error">خطا: ' + (d.error || '') + '</span>';
     }

@@ -123,7 +123,7 @@
   <!-- کارت آپلود مدارک (بعد از تایید) -->
   <div class="card hidden" id="uploadCard">
     <h2 style="font-size:1.2rem; color:#4f46e5; margin-bottom:1rem; text-align:center;">پیوست مستندات (اختیاری)</h2>
-    <div class="small" style="margin-bottom:1rem; text-align:right;">حداکثر  فایل   مگابایت هر فایل</div>
+    <div class="small" style="margin-bottom:1rem; text-align:right;">حداکثر ۵ فایل؛ حداکثر حجم هر فایل ۵ مگابایت</div>
     
     <input type="file" id="fileInput" multiple />
     <button class="btn btn-send" id="btnUpload" style="margin-bottom:1rem;"> بارگذاری فایلها</button>
@@ -149,8 +149,8 @@
     </div>
     
     <div style="display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.5rem;">
-      <a href="/" class="btn" style="display: inline-block; margin-top: 0.5rem; background: #f59e0b; color: #ffffff; border: 1px solid #d97706; font-weight: bold;"> بازگشت به صفحه اصلی</a>
-      <button class="btn btn-danger" onclick="localStorage.removeItem('gw_token'); window.location.href='/';"> خروج به صفحه اول</button>
+      <a id="btnTrackStatus" href="#" class="btn" style="display: inline-block; margin-top: 0.5rem; background: #0ea5e9; color: #ffffff; border: 1px solid #0284c7; font-weight: bold;"> پیگیری وضعیت درخواست</a>
+      <a href="/track_status.html" class="btn btn-primary" style="display:inline-block;margin-top:.5rem;text-decoration:none;">ادامه و پیگیری درخواست</a>
     </div>
   </div>
 </div>
@@ -167,48 +167,49 @@ if (!token) {
 
 let currentSummaryId = null;
 let uploadedFiles = [];
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
 
 async function api(path, opts) {
-  const r = await fetch(path, opts);
-  const data = await r.json().catch(() => ({}));
-  if (data.ok === undefined) data.ok = r.ok;
-  return { status: r.status, data };
+  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 20000);
+  try { const r = await fetch(path, { ...(opts || {}), cache: 'no-store', signal: controller.signal }); const data = await r.json().catch(() => ({})); if (data.ok === undefined) data.ok = r.ok; return { status: r.status, data }; }
+  finally { clearTimeout(timer); }
 }
 
 // دریافت خلاصه تولید شده
 async function loadSummary() {
+  $('summaryText').textContent = 'در حال دریافت خلاصه...'; $('btnApprove').disabled = true; $('btnEdit').disabled = true; $('btnReject').disabled = true; $('msg').textContent = '';
   try {
-    // ابتدا مطمئن شویم که خلاصه ساخته شده است
     const r = await api('/api/request/' + token + '/summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    
-    if (r.data.ok) {
-      currentSummaryId = r.data.summary_id;
-      $('summaryText').textContent = r.data.content;
-      $('editSummary').value = r.data.content;
-    } else {
-      // اگر از قبل ساخته شده بود آن را واکشی میکنیم
-      const r2 = await api('/api/request/' + token);
-      if (r2.data.ok && r2.data.answers) {
-        $('summaryText').textContent = 'خلاصه آماده شده است. لطفا تایید یا ویرایش کنید.';
-        // برای مواقعی که API خلاصه را برنمیگرداند یک متن ساده نشان میدهیم
-      } else {
-        $('summaryText').textContent = 'خطا در دریافت خلاصه درخواست.';
-      }
-    }
+    if (!r.data.ok || !r.data.summary_id || !r.data.content) throw new Error(r.data.error || 'خلاصه هنوز آماده دریافت نیست');
+    currentSummaryId = r.data.summary_id; $('summaryText').textContent = r.data.content; $('editSummary').value = r.data.content; $('btnApprove').disabled = false; $('btnEdit').disabled = false; $('btnReject').disabled = false;
   } catch (e) {
-    $('summaryText').textContent = 'خطای شبکه در دریافت خلاصه.';
+    $('summaryText').textContent = 'خلاصه بارگذاری نشد؛ اطلاعات درخواست محفوظ است. دوباره تلاش کنید.';
+    $('msg').textContent = e.name === 'AbortError' ? 'مهلت پاسخ سرور تمام شد.' : 'ارتباط با سرور برقرار نشد.';
+    let retry = $('btnRetrySummary'); if (!retry) { retry = document.createElement('button'); retry.id = 'btnRetrySummary'; retry.className = 'btn btn-send'; retry.textContent = 'تلاش دوباره برای بارگذاری خلاصه'; retry.onclick = loadSummary; $('msg').appendChild(retry); }
   }
 }
 
 // دکمه تایید
 $('btnApprove').onclick = async () => {
-  if (currentSummaryId) {
-    await api('/api/summary/' + currentSummaryId + '/approve', { method: 'POST' });
+  if (!currentSummaryId) {
+    $('msg').innerHTML = '<span class="error">شناسه خلاصه موجود نیست؛ صفحه را تازه‌سازی کنید.</span>';
+    return;
+  }
+  const result = await api('/api/summary/' + currentSummaryId + '/approve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token })
+  });
+  if (!result.data.ok) {
+    $('msg').innerHTML = '<span class="error">تأیید خلاصه انجام نشد: ' + (result.data.error || 'خطای سرور') + '</span>';
+    return;
   }
   $('actionRow').classList.add('hidden');
   $('summaryText').classList.add('hidden');
   $('uploadCard').classList.remove('hidden');
-  $('msg').innerHTML = '<span class="ok"> خلاصه تایید شد. لطفا مستندات خود را بارگذاری کنید.</span>';
+  $('msg').innerHTML = '<span class="ok">خلاصه تأیید شد. لطفاً مستندات خود را بارگذاری کنید.</span>';
 };
 
 // دکمه ویرایش
@@ -220,31 +221,65 @@ $('btnEdit').onclick = () => {
 };
 
 // دکمه ذخیره ویرایش
-$('btnSaveEdit').onclick = () => {
-  const newText = $('editSummary').value;
-  $('summaryText').textContent = newText;
-  $('summaryText').classList.remove('hidden');
-  $('editSummary').style.display = 'none';
-  $('saveRow').classList.add('hidden');
-  $('actionRow').classList.remove('hidden');
-  
-  // در حالت واقعی باید اینجا متنی به بکاند ارسال شود فعلا فقط UI آپدیت میشود
-  // api('/api/summary/' + currentSummaryId + '/edit', { method: 'POST', body: JSON.stringify({ text: newText }) });
+$('btnSaveEdit').onclick = async () => {
+  const newText = $('editSummary').value.trim();
+  if (!currentSummaryId) {
+    $('msg').innerHTML = '<span class="error">شناسه خلاصه موجود نیست؛ صفحه را تازه‌سازی کنید.</span>';
+    return;
+  }
+  if (newText.length < 30) {
+    $('msg').innerHTML = '<span class="error">متن اصلاح‌شده باید دست‌کم ۳۰ نویسه باشد.</span>';
+    return;
+  }
+  $('btnSaveEdit').disabled = true;
+  $('msg').textContent = 'در حال ذخیره تغییرات...';
+  try {
+    const result = await api('/api/summary/' + currentSummaryId + '/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, note: newText })
+    });
+    if (!result.data.ok) throw new Error(result.data.error || 'ذخیره تغییرات ناموفق بود');
+    $('summaryText').textContent = newText;
+    $('summaryText').classList.remove('hidden');
+    $('editSummary').style.display = 'none';
+    $('saveRow').classList.add('hidden');
+    $('actionRow').classList.remove('hidden');
+    $('msg').innerHTML = '<span class="ok">تغییرات ذخیره شد. لطفاً خلاصهٔ اصلاح‌شده را دوباره تأیید کنید.</span>';
+  } catch (error) {
+    $('msg').innerHTML = '<span class="error">ذخیره تغییرات ناموفق بود: ' + error.message + '</span>';
+  } finally {
+    $('btnSaveEdit').disabled = false;
+  }
 };
 
-// دکمه رد
+// رد درخواست با ثبت قطعی در سرور
 $('btnReject').onclick = async () => {
-  if (!confirm('آیا از رد کردن درخواست اطمینان دارید')) return;
-  // در حالت واقعی باید یک API برای حذف/رد درخواست صدا زده شود
-  // await api('/api/request/' + token + '/reject', { method: 'POST' });
-  document.body.innerHTML = '<div style="padding:2rem;text-align:center;font-family:Tahoma"><h2 style="color:#dc2626">درخواست شما رد شد.</h2><p>با تشکر از وقت شما.</p></div>';
+  if (!confirm('آیا از رد کردن درخواست اطمینان دارید؟ پس از ثبت، ادامه این درخواست ممکن نیست.')) return;
+  const btn = $('btnReject');
+  btn.disabled = true;
+  $('msg').textContent = 'در حال ثبت رد درخواست...';
+  try {
+    const result = await api('/api/request/' + encodeURIComponent(token) + '/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    if (!result.data.ok) throw new Error(result.data.error || 'ثبت رد درخواست ناموفق بود');
+    document.body.innerHTML = '<div style="padding:2rem;text-align:center;font-family:Tahoma"><h2 style="color:#dc2626">درخواست شما با موفقیت رد شد.</h2><p>وضعیت درخواست ثبت شد. با تشکر از وقت شما.</p><a href="/" style="color:#4f46e5">بازگشت به صفحه اصلی</a></div>';
+  } catch (error) {
+    $('msg').textContent = 'رد درخواست ثبت نشد: ' + error.message;
+    btn.disabled = false;
+  }
 };
 
 // آپلود فایلها
 $('btnUpload').onclick = async () => {
   const files = $('fileInput').files;
   if (!files || files.length === 0) { $('uploadMsg').innerHTML = '<span class="error">فایلی انتخاب نشده</span>'; return; }
-  if (uploadedFiles.length + files.length > 5) { $('uploadMsg').innerHTML = '<span class="error">حداکثر  فایل</span>'; return; }
+  if (uploadedFiles.length + files.length > 5) { $('uploadMsg').innerHTML = '<span class="error">حداکثر ۵ فایل مجاز است.</span>'; return; }
+  if ([...files].some(file => file.size > 5 * 1024 * 1024)) { $('uploadMsg').innerHTML = '<span class="error">حجم هر فایل باید حداکثر ۵ مگابایت باشد.</span>'; return; }
+  if ([...files].some(file => file.size > 5 * 1024 * 1024)) { $('uploadMsg').innerHTML = '<span class="error">حجم هر فایل باید حداکثر ۵ مگابایت باشد.</span>'; return; }
   
   $('uploadMsg').innerHTML = '<span class="ok">در حال بارگذاری...</span>';
   for (const f of files) {
@@ -253,7 +288,7 @@ $('btnUpload').onclick = async () => {
     const d = await r.json();
     if (d.ok) {
       uploadedFiles.push(d);
-      $('fileList').innerHTML += '<div class="file-item"><span> ' + f.name + '</span><span>' + Math.round(f.size/1024) + 'KB</span></div>';
+      $('fileList').innerHTML += '<div class="file-item"><span> ' + escapeHtml(f.name) + '</span><span>' + Math.round(f.size/1024) + 'KB</span></div>';
     } else {
       $('uploadMsg').innerHTML = '<span class="error">خطا در ' + f.name + ': ' + (d.error || '') + '</span>';
     }
@@ -264,17 +299,26 @@ $('btnUpload').onclick = async () => {
 // ارسال نهایی (نمایش کد رهگیری + فراخوانی هوش)
 let isFinalSubmitted = false;
 $('btnSubmitFinal').onclick = async () => {
-  isFinalSubmitted = true;
-  $('uploadCard').classList.add('hidden');
-  $('trackingCard').classList.remove('hidden');
-  $('trackingCodeDisplay').textContent = token;
-  
+  const btn = $('btnSubmitFinal');
+  btn.disabled = true;
+  $('uploadMsg').textContent = 'در حال ثبت نهایی درخواست...';
   try {
-    const res = await fetch('/api/request/' + token + '/send-to-ai', { method: 'POST' });
-    const data = await res.json();
-    if (!data.ok) console.warn('هوش با خطا مواجه شد:', data.error);
-  } catch(e) {
-    console.warn('خطای شبکه هنگام ارسال به هوش:', e.message);
+    const res = await fetch('/api/request/' + token + '/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'ثبت نهایی انجام نشد');
+
+    isFinalSubmitted = true;
+    $('uploadCard').classList.add('hidden');
+    $('trackingCard').classList.remove('hidden');
+    $('trackingCodeDisplay').textContent = token;
+    $('btnTrackStatus').href = '/track_status.html?token=' + encodeURIComponent(token);
+  } catch (e) {
+    $('uploadMsg').textContent = 'ثبت نهایی ناموفق بود: ' + e.message;
+    btn.disabled = false;
   }
 };
 

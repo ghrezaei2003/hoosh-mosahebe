@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>هوش مصاحبهگر  فضای ایدهها</title>
-<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+<link rel="preload" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" as="style" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet"></noscript>
 <style>
   :root {
     --bg-gradient: linear-gradient(135deg, #e0e7ff 0%, #f3e8ff 100%);
@@ -13,13 +13,13 @@
   body {
     font-family: 'Vazirmatn', Tahoma, sans-serif;
     background: var(--bg-gradient);
-    height: 100vh; /* ارتفاع دقیقا صفحه */
+    min-height: 100svh; height: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     padding: 0.5rem;
-    overflow: hidden; /* جلوگیری از اسکرول */
+    overflow-x: hidden; overflow-y: auto;
     position: relative;
   }
   
@@ -41,10 +41,11 @@
     border-radius: 10px;
     overflow: hidden;
     box-shadow: 0 8px 20px rgba(0,0,0,0.15);
-    animation: slideInRightSlow 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    opacity: 0;
-    transform: translateX(100px);
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
+  .poster-container picture { display: block; width: 100%; }
   .poster-container img {
     width: 100%;
     height: auto;
@@ -59,9 +60,9 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem; /* فاصله کمتر */
-    animation: fadeUp 0.8s ease-out 0.3s forwards;
-    opacity: 0;
-    transform: translateY(20px);
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
   @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
 
@@ -129,7 +130,7 @@
 <body>
 
   <div class="poster-container">
-    <img src="/poster.png" alt="سامانه مدیریت درخواستها">
+    <picture><source type="image/webp" srcset="/poster.webp"><img src="/poster.png" alt="سامانه مدیریت درخواستها" width="320" loading="eager" decoding="sync" fetchpriority="high"></picture>
   </div>
 
   <div class="content-wrapper">
@@ -151,22 +152,13 @@
       <div class="box-icon"></div>
       <div>هر چیزی که مجاز به گفتنش نیستی را نگو</div>
     </div>
-    <a href="/interview.html" id="startBtn" class="box btn">شروع گفتوگو </a>
+    <a href="/start" id="startBtn" class="box btn">شروع گفتوگو </a>
   </div>
 
-  <script>
-    document.getElementById('startBtn').onclick = async function(e) {
-      e.preventDefault();
-      const r = await fetch('/api/request/start', { method: 'POST' });
-      if (!r.ok) throw new Error('HTTP ' + r.status); const d = await r.json();
-      if (d.ok && d.public_token) {
-        localStorage.setItem('gw_token', d.public_token);
-        window.location.href = '/interview.html?token=' + d.public_token;
-      } else {
-        alert('پاسخ سرور: ' + JSON.stringify(d));
-      }
-    };
-  </script>
+<script>
+// صفحه اصلی عمومی است؛ هیچ نشست یا کد رهگیری ذخیره‌شده‌ای را خودکار بازیابی نکن.
+// هر متقاضی فقط با انتخاب صریح «شروع گفتگو» وارد جریان درخواست می‌شود.
+</script>
 </body>
 </html>
 

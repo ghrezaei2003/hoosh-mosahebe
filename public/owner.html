@@ -125,14 +125,20 @@
   
   <!-- هدر -->
   <div class="header-box">
-    <img src="/logo.png" alt="لوگو">
-    <h1>پنل مدیریت درخواستها</h1>
+    <picture class="brand-logo"><source type="image/webp" srcset="/logo.webp"><img src="/logo.png" alt="لوگو"></picture>
+    <h1>پنل مدیریت درخواستها</h1><div class="row"><a class="btn small" href="/" style="text-decoration:none">صفحه اصلی</a><button class="btn small" onclick="history.back()">بازگشت</button></div>
   </div>
   
   <!-- ماولهای خروج و رسید گزارش -->
   <div class="top-actions">
     <button class="btn danger" id="btnLogout"> خروج</button>
-    <button class="btn btn-blink" style="background: linear-gradient(135deg, #10b981, #059669);" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); document.getElementById('reqList').scrollIntoView({behavior: 'smooth'});">  گزارش جدید رسید (اینجا کلیک کنید)</button>
+    <button class="btn" id="btnNewReports" style="background: linear-gradient(135deg, #10b981, #059669);" aria-live="polite" onclick="loadRequests().then(() => { markReportsSeen(); document.getElementById('reqList').scrollIntoView({behavior: 'smooth'}); }).catch(() => showMsg('دریافت فهرست درخواست‌ها ناموفق بود؛ دوباره تلاش کنید.', 'err'));">گزارش جدید رسید</button>
+  </div>
+
+  <div class="card" id="aiStatusCard">
+    <h2 style="font-size:1.05rem;color:#4f46e5;margin-bottom:.6rem">وضعیت اتصال هوش مصنوعی و پژوهش</h2>
+    <div id="aiStatusText">در حال بررسی تنظیمات...</div>
+    <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.7rem"><button class="btn small" id="btnAiStatus">بررسی تنظیمات</button><button class="btn small" id="btnConnectionTest" style="background:#0f766e">آزمایش واقعی اتصال</button></div><div id="connectionTestResult" style="margin-top:.7rem"></div>
   </div>
 
   <div id="msg" class="msg hidden"></div>
@@ -165,6 +171,21 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('gw_owner_token');
+const LAST_SEEN_REQUEST_KEY = 'gw_owner_last_seen_request_created_at';
+let requestListInitialized = false;
+let newestRequestCreatedAt = '';
+function updateNewReportsIndicator(hasNew) {
+  const button = $('btnNewReports');
+  if (!button) return;
+  button.classList.toggle('btn-blink', Boolean(hasNew));
+  button.textContent = hasNew ? 'گزارش جدید رسید (مشاهده)' : 'گزارش جدیدی نیست';
+  button.setAttribute('aria-label', hasNew ? 'درخواست جدید دریافت شده است' : 'درخواست جدیدی دریافت نشده است');
+}
+function markReportsSeen() {
+  if (newestRequestCreatedAt) localStorage.setItem(LAST_SEEN_REQUEST_KEY, newestRequestCreatedAt);
+  updateNewReportsIndicator(false);
+}
+setInterval(() => { if (token) loadRequests({ background: true }); }, 60000);
 
 function showMsg(text, type) {
   const m = $('msg');
@@ -175,31 +196,108 @@ function showMsg(text, type) {
 }
 async function api(path, opts) {
   opts = opts || {};
+  const timeoutMs = Number(opts.timeoutMs || 12000);
+  delete opts.timeoutMs;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   opts.headers = Object.assign({}, opts.headers, { 'x-owner-token': token });
-  const r = await fetch(path, opts);
-  if (r.status === 401) { localStorage.removeItem('gw_owner_token'); location.reload(); return { ok:false }; }
-  return r.json();
+  opts.signal = controller.signal;
+  try {
+    const r = await fetch(path, opts);
+    if (r.status === 401) {
+      localStorage.removeItem('gw_owner_token');
+      token = null;
+      location.href = '/login.html';
+      return { ok:false, error:'unauthorized' };
+    }
+    const body = await r.text();
+    let data;
+    try { data = JSON.parse(body); } catch { throw new Error('پاسخ نامعتبر سرور (HTTP ' + r.status + ')'); }
+    if (!r.ok) throw new Error(data.error || ('خطای سرور: ' + r.status));
+    return data;
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('مهلت پاسخ سرور (' + Math.round(timeoutMs / 1000) + ' ثانیه) تمام شد.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
-function statusClass(s) { return 's-' + (s || 'other'); }
+function statusClass(s) {
+  if (['approved','summary_approved','research_completed','ready_for_delivery'].includes(s)) return 's-approved';
+  if (['rejected','blocked'].includes(s)) return 's-rejected';
+  if (['submitted','in_progress','awaiting_summary_approval','research_permitted','research_packet_prepared'].includes(s)) return 's-pending';
+  return 's-other';
+}
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[ch]));
+}
 
-async function checkAuth() {
-  const r = await api('/api/owner/requests');
-  if (!r.ok) { location.href = '/login.html'; return false; }
-  return true;
+async function loadAiStatus() {
+  const box = $('aiStatusText');
+  box.textContent = 'در حال بررسی تنظیمات...';
+  try {
+    const d = await api('/api/owner/ai-status', { timeoutMs: 30000 });
+    if (!d.ok) throw new Error('دریافت وضعیت ناموفق بود');
+    const yes = v => v ? 'تنظیم شده' : 'تنظیم نشده';
+    box.innerHTML =
+      '<div>فعال‌سازی هوش میزبانی‌شده: <b>' + yes(d.hosted_ai_enabled) + '</b></div>' +
+      '<div>کلید ارائه‌دهنده: <b>' + yes(d.provider_key_configured) + '</b></div>' +
+      '<div>مدل اصلی: <b>' + yes(d.primary_model_configured) + '</b></div>' +
+      '<div>مدل بازبین مستقل: <b>' + yes(d.reviewer_model_configured) + '</b></div>' +
+      '<div>جست‌وجوی وب: <b>' + yes(d.web_search_configured) + '</b></div>' +
+      '<div>سرویس ارسال ایمیل: <b>' + yes(d.email_provider_configured) + '</b></div>' +
+      '<div>بارگذاری مدارک: <b>' + yes(d.uploads_enabled) + '</b></div>' +
+      '<p style="margin-top:.5rem;color:#92400e;font-weight:700">اتصال واقعی هنوز آزمایش نشده؛ تنظیم بودن کلید به معنی موفقیت درخواست مدل نیست.</p>';
+  } catch (e) {
+    box.textContent = 'وضعیت قابل دریافت نیست: ' + e.message;
+  }
 }
+$('btnAiStatus').onclick = loadAiStatus;
+$('btnConnectionTest').onclick = async function() {
+  const button = $('btnConnectionTest');
+  const output = $('connectionTestResult');
+  button.disabled = true;
+  button.textContent = 'در حال آزمایش...';
+  output.textContent = 'در حال ارسال درخواست آزمایشی به OpenRouter و Tavily...';
+  try {
+    const result = await api('/api/owner/connection-test', { method: 'POST', timeoutMs: 50000 });
+    const line = (label, item) => '<div>' + label + ': <b style="color:' + (item.ok ? '#15803d' : '#b91c1c') + '">' + (item.ok ? 'موفق' : 'ناموفق') + '</b> — ' + escapeHtml(item.message || '') + '</div>';
+    output.innerHTML = line('هوش مصنوعی', result.results.openrouter) + line('جست‌وجوی وب', result.results.tavily);
+    showMsg(result.ok ? 'آزمایش هر دو اتصال موفق بود.' : 'آزمایش انجام شد؛ نتیجه هر اتصال را بررسی کن.', result.ok ? 'ok' : 'err');
+  } catch (error) {
+    output.textContent = 'آزمایش ناموفق بود: ' + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'آزمایش واقعی اتصال';
+  }
+};
 
 // نمایش  درخواست آخر و بقیه در کشویی
-async function loadRequests() {
-  const d = await api('/api/owner/requests');
-  if (!d.ok) { $('reqList').innerHTML = '<span class="msg err">خطا در دریافت</span>'; return; }
-  if (d.requests.length === 0) { $('reqList').textContent = 'هیچ درخواستی ثبت نشده.'; return; }
+async function loadRequests(options = {}) {
+  if (!options.background) $('reqList').textContent = 'در حال دریافت درخواست‌ها...';
+  try {
+    const d = await api('/api/owner/requests');
+    if (!d.ok || !Array.isArray(d.requests)) { if (!options.background) $('reqList').innerHTML = '<span class="msg err">دریافت فهرست ناموفق بود. دکمه به‌روزرسانی را بزنید.</span>'; return; }
+  const newest = d.requests.reduce((max, item) => String(item.created_at || '') > max ? String(item.created_at || '') : max, '');
+  const lastSeen = localStorage.getItem(LAST_SEEN_REQUEST_KEY) || '';
+  newestRequestCreatedAt = newest || newestRequestCreatedAt;
+  if (!requestListInitialized) {
+    if (!lastSeen) localStorage.setItem(LAST_SEEN_REQUEST_KEY, newest || new Date().toISOString());
+    requestListInitialized = true;
+    updateNewReportsIndicator(Boolean(newest && lastSeen && newest > lastSeen));
+  } else {
+    updateNewReportsIndicator(Boolean(newest && (!lastSeen || newest > lastSeen)));
+  }
+  if (d.requests.length === 0) { if (!options.background) $('reqList').textContent = 'هیچ درخواستی ثبت نشده.'; return; }
   
   const recent = d.requests.slice(0, 5);
   const older = d.requests.slice(5);
 
   let html = recent.map(r =>
     '<div class="item">' +
-      '<div><b class="mono">' + r.id + '</b>  <span class="status ' + statusClass(r.status) + '">' + r.status + '</span><br><span style="font-size:.85rem;color:#64748b">' + (r.text_content || 'بدون متن').slice(0, 80) + '</span></div>' +
+      '<div><b class="mono">' + escapeHtml(r.id) + '</b>  <span class="status ' + statusClass(r.status) + '">' + escapeHtml(r.status) + '</span><br><span style="font-size:.85rem;color:#64748b">' + escapeHtml((() => { try { const x=JSON.parse(r.latest_summary || '{}'); return (x.summary || '').slice(0, 100) || 'هنوز خلاصه‌ای ثبت نشده'; } catch { return 'هنوز خلاصه‌ای ثبت نشده'; } })()) + '</span></div>' +
       '<div class="row"><button class="btn small" onclick="window.showDetail(\'' + r.id + '\')">مشاهده</button></div>' +
     '</div>'
   ).join('');
@@ -216,8 +314,29 @@ async function loadRequests() {
       ).join('') +
       '</div></details>';
   }
-  $('reqList').innerHTML = html;
+    $('reqList').innerHTML = html;
+  } catch (error) {
+    if (!options.background) $('reqList').innerHTML = '<span class="msg err">' + escapeHtml(error.message || 'ارتباط با سرور برقرار نشد.') + '</span>';
+  }
 }
+
+window.downloadFile = async function(fileId) {
+  try {
+    const response = await fetch('/api/owner/file/' + encodeURIComponent(fileId) + '/download', {
+      headers: { 'x-owner-token': token }
+    });
+    if (!response.ok) throw new Error('دریافت فایل ناموفق بود');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    a.download = encoded ? decodeURIComponent(encoded[1]) : 'attachment';
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) { showMsg(e.message, 'err'); }
+};
 
 window.showDetail = async function(reqId) {
   $('detailCard').classList.remove('hidden');
@@ -225,57 +344,139 @@ window.showDetail = async function(reqId) {
   $('detailContent').innerHTML = 'در حال بارگذاری...';
   $('deliverCard').classList.add('hidden');
 
-  const d = await api('/api/owner/request/' + reqId);
-  if (!d.ok) { $('detailContent').innerHTML = '<span class="msg err">خطا</span>'; return; }
+  let d;
+  try {
+    d = await api('/api/owner/request/' + encodeURIComponent(reqId), { timeoutMs: 45000 });
+  } catch (error) {
+    $('detailContent').innerHTML = '<div class="msg err">بارگذاری جزئیات ناموفق بود: ' + escapeHtml(error.message || 'خطای نامشخص') + '</div><button class="btn small" onclick="window.showDetail(' + '&quot;' + escapeHtml(reqId) + '&quot;' + ')">تلاش دوباره</button>';
+    return;
+  }
+  if (!d.ok) { $('detailContent').innerHTML = '<span class="msg err">دریافت جزئیات ناموفق بود.</span>'; return; }
   const r = d.request;
 
   let html = '<div><b class="mono">' + r.id + '</b>  <span class="status ' + statusClass(r.status) + '">' + r.status + '</span></div>';
-  html += '<div style="margin:.5rem 0"><b>متن درخواست:</b> ' + (r.text_content || '') + '</div>';
+  const statusLabels = {submitted:'ثبت‌شده؛ در انتظار بررسی مدیر',awaiting_summary_approval:'در انتظار تأیید خلاصه توسط متقاضی',summary_approved:'خلاصه تأیید شده؛ آماده صدور مجوز پژوهش',research_permitted:'مجوز پژوهش صادر شده',research_packet_prepared:'بسته پژوهش آماده بررسی',research_completed:'پژوهش تکمیل شده؛ در انتظار بررسی گزارش',ready_for_delivery:'فایل تحویل آماده است',rejected:'رد شده',blocked:'مسدود شده',archived:'بایگانی شده'};
+  html += '<div style="margin:.5rem 0"><b>وضعیت:</b> ' + escapeHtml(statusLabels[r.status] || r.status) + '</div>';
+  if (d.interview) html += '<div class="summary-box"><b>وضعیت مصاحبه:</b> ' + escapeHtml(d.interview.status || 'ثبت نشده') + '　<b>تاریخ ثبت:</b> ' + escapeHtml(r.created_at || 'نامشخص') + '</div>';
+  if (d.interview && d.interview.answers_json) {
+    try {
+      const answers = typeof d.interview.answers_json === 'string' ? JSON.parse(d.interview.answers_json) : d.interview.answers_json;
+      const labels = {subject:'موضوع',goal:'هدف',users:'کاربران',current:'وضعیت فعلی',constraints:'محدودیت‌ها',features:'امکانات',security:'امنیت',infra:'زیرساخت',platforms:'بسترها',timeline:'زمان‌بندی',concerns:'نگرانی‌ها',future_needs:'نیازهای آینده',creative_ideas:'ایده‌های خلاقانه',project_type:'نوع پروژه'};
+      html += '<h3 style="margin:.8rem 0 .4rem;color:#4f46e5">پاسخ‌های مصاحبه</h3>';
+      for (const [key, item] of Object.entries(answers || {})) {
+        const value = item && typeof item === 'object' ? item.value : item;
+        html += '<div class="summary-box"><b>' + escapeHtml(labels[key] || key) + '</b><br>' + escapeHtml(value || 'بدون پاسخ') + '<br><small>درجه اطمینان: ' + escapeHtml(item && item.certainty || 'ثبت نشده') + '</small></div>';
+      }
+    } catch { html += '<div class="summary-box">خواندن پاسخ‌های مصاحبه ممکن نشد.</div>'; }
+  }
 
   if (d.summaries && d.summaries.length > 0) {
     html += '<h3 style="margin:.8rem 0 .4rem;font-size:.95rem;color:#4f46e5;">خلاصه درخواست (نسخه ' + d.summaries[0].version + ')</h3>';
     try {
       const content = JSON.parse(d.summaries[0].content_json);
-      html += '<div class="summary-box">' + (content.summary || '') + '</div>';
+      html += '<div class="summary-box">' + escapeHtml(content.summary || '') + '</div>';
     } catch { html += '<div class="summary-box"></div>'; }
   }
 
   if (d.files && d.files.length > 0) {
     html += '<h3 style="margin:.8rem 0 .4rem;font-size:.95rem;color:#4f46e5;">مدارک پیوست (' + d.files.length + ')</h3>';
     for (const f of d.files) {
-      html += '<div class="file-item"><span><b>' + f.original_name + '</b> (' + Math.round(f.size_bytes/1024) + 'KB)</span><span class="status ' + statusClass(f.status) + '">' + f.status + '</span></div>';
+      html += '<div class="file-item"><span><b>' + escapeHtml(f.original_name) + '</b> (' + Math.round(f.size_bytes/1024) + 'KB)</span><span class="status ' + statusClass(f.status) + '">' + f.status + '</span><button class="btn small" onclick="window.downloadFile(&quot;' + f.id + '&quot;)">دریافت فایل</button></div>';
     }
   }
 
-  html += '<h3 style="margin:1rem 0 .4rem;font-size:.95rem;color:#4f46e5;">تصمیم ادمین</h3>';
+  html += '<h3 style="margin:1rem 0 .4rem;font-size:.95rem;color:#4f46e5;">اقدامات و تحویل</h3>';
   html += '<div class="row" style="flex-wrap: wrap; gap: 0.5rem;">';
-  html += '<button class="btn success" onclick="window.adminApprove(\'' + reqId + '\')"> تأیید و ارسال به هوش</button>';
-  html += '<button class="btn danger" onclick="window.adminReject(\'' + reqId + '\')"> رد درخواست</button>';
-  html += '<button class="btn" style="background: linear-gradient(135deg, #0ea5e9, #0284c7);" onclick="window.open(\'/lab_review.html?reqId=' + reqId + '\', \'_blank\')"> مشاهده گزارش آزمایشگاه</button>';
+  if (['summary_approved','submitted'].includes(r.status)) html += '<button class="btn success" onclick="window.adminApprove(' + '&quot;' + escapeHtml(reqId) + '&quot;' + ')">صدور مجوز پژوهش</button>';
+  if (r.status === 'awaiting_summary_approval') html += '<div class="summary-box">این درخواست هنوز منتظر تأیید خلاصه توسط متقاضی است؛ مجوز پژوهش تا ثبت تأیید متقاضی فعال نمی‌شود.</div>';
+  if (d.reports && d.reports.length) html += '<button class="btn" style="background:#0ea5e9" onclick="window.open(&quot;/lab_review.html?reqId=' + encodeURIComponent(reqId) + '&quot;)">مشاهده گزارش پژوهش</button>';
+  if (d.permissions && d.permissions.some(p => p.owner_decision === 'granted') && r.status !== 'ready_for_delivery') {
+    html += '<button class="btn" style="background:#7c3aed" onclick="window.adminRebuildResearch(' + '&quot;' + escapeHtml(reqId) + '&quot;' + ')">بازگشت به هوش و بازسازی پژوهش</button>';
+  }
+  if (['submitted','awaiting_summary_approval','summary_approved','research_permitted','research_packet_prepared','research_completed'].includes(r.status) && d.summaries && d.summaries.length) html += '<button class="btn" style="background:#d97706" onclick="window.adminEditSummary(' + '&quot;' + escapeHtml(reqId) + '&quot;' + ')">اصلاح خلاصه و بازگشت برای تأیید</button>';
+  if (d.permissions && d.permissions.some(p => p.owner_decision === 'granted') && r.status !== 'ready_for_delivery') html += '<button class="btn success" onclick="window.adminDeliver(' + '&quot;' + escapeHtml(reqId) + '&quot;' + ')">تأیید نهایی و ساخت فایل تحویل</button>';
+  if (r.status === 'ready_for_delivery' && d.files) {
+    const delivery = d.files.find(x => x.status === 'ready_for_delivery');
+    if (delivery) html += '<button class="btn success" onclick="window.downloadFile(' + '&quot;' + escapeHtml(delivery.id) + '&quot;' + ')">دانلود فایل تحویل نهایی</button>';
+  }
+  if (!['ready_for_delivery','rejected','blocked','archived'].includes(r.status)) html += '<button class="btn danger" onclick="window.adminReject(' + '&quot;' + escapeHtml(reqId) + '&quot;' + ')">رد درخواست</button>';
   html += '</div>';
 
   $('detailContent').innerHTML = html;
 }
 
 window.adminApprove = async function(reqId) {
-  if (!confirm('درخواست ' + reqId + ' تأیید شود و برای پردازش به هوش سپرده شود')) return;
-  showMsg('در حال ارسال به هوش... (این ممکن است کمی طول بکشد)', 'warn');
-  
-  // فراخوانی API جدید که هوش را اجرا میکند
-  const d = await api('/api/owner/lab-report/' + reqId, { method:'GET' });
-  
-  if (d.ok) {
-    showMsg(' گزارش هوش با موفقیت تولید شد. در حال انتقال به صفحه آزمایشگاه...', 'ok');
-    // انتقال ادمین به صفحه گزارش آزمایشگاه
-    setTimeout(() => {
-      window.open('/lab_review.html?reqId=' + reqId, '_blank');
-      loadRequests(); // بهروزرسانی لیست
-      $('detailCard').classList.add('hidden'); // بستن جزئیات
-    }, 1000);
-  } else {
-    showMsg('خطا در پردازش هوش: ' + (d.error || ''), 'err');
+  if (!confirm('با صدور مجوز پژوهش ایزوله برای درخواست ' + reqId + ' موافقید؟')) return;
+  showMsg('مجوز تأیید شد؛ پژوهش در حال اجراست. لطفاً این صفحه را نبندید...', 'warn');
+  try {
+    const d = await api('/api/owner/request/' + encodeURIComponent(reqId) + '/research-permission', {
+      method:'POST', timeoutMs:130000, headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ decision:'granted', note:'مجوز صریح مالک برای پردازش پژوهشی صادر شد.' })
+    });
+    if (d.ok && d.report && d.report.ok) {
+      showMsg(d.report.status === 'completed' ? 'پژوهش هوش مصنوعی انجام شد و گزارش ثبت شد.' : 'مجوز ثبت شد؛ بسته اطلاعاتی آماده است.', d.report.status === 'completed' ? 'ok' : 'warn');
+      window.open('/lab_review.html?reqId=' + encodeURIComponent(reqId), '_blank');
+    } else {
+      showMsg('پژوهش کامل نشد: ' + (d.error || d.report?.error || 'خطای نامشخص'), 'err');
+    }
+  } catch (error) {
+    showMsg('نتیجه اجرای پژوهش دریافت نشد: ' + error.message + ' وضعیت درخواست را تازه‌سازی کنید؛ تا روشن شدن وضعیت، دوباره مجوز نزنید.', 'err');
+  } finally {
+    await loadRequests();
+    await window.showDetail(reqId);
   }
 }
+
+window.adminEditSummary = async function(reqId) {
+  try {
+    const detail = await api('/api/owner/request/' + encodeURIComponent(reqId));
+    const latest = detail.summaries && detail.summaries[0];
+    if (!latest) throw new Error('خلاصه‌ای برای اصلاح وجود ندارد');
+    let parsed = {};
+    try { parsed = JSON.parse(latest.content_json || '{}'); } catch {}
+    const current = typeof parsed === 'string' ? parsed : (parsed.summary || '');
+    const revised = prompt('متن کامل خلاصه اصلاح‌شده را وارد کنید:', current);
+    if (revised === null) return;
+    if (revised.trim().length < 30) throw new Error('متن اصلاح‌شده باید حداقل ۳۰ نویسه باشد');
+    const reason = prompt('یادداشت اصلاح (اختیاری):', 'برای تکمیل اطلاعات، خلاصه اصلاح شود.') || '';
+    const result = await api('/api/owner/request/' + encodeURIComponent(reqId) + '/revision', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ content: revised, reason })
+    });
+    if (!result.ok) throw new Error(result.error || 'اصلاح ثبت نشد');
+    showMsg('خلاصه اصلاح شد و برای تأیید دوباره به متقاضی بازگشت.', 'ok');
+    await loadRequests(); await window.showDetail(reqId);
+  } catch (error) { showMsg('اصلاح ناموفق بود: ' + error.message, 'err'); }
+};
+
+window.adminRebuildResearch = async function(reqId) {
+  if (!confirm('پژوهش این درخواست دوباره به موتور هوش ارسال شود؟ این کار ممکن است هزینه API داشته باشد.')) return;
+  showMsg('در حال بازگشت درخواست به موتور پژوهش...', 'warn');
+  try {
+    const result = await api('/api/owner/lab-report/' + encodeURIComponent(reqId) + '/rebuild', {
+      method:'POST', timeoutMs:130000, headers:{'Content-Type':'application/json'}, body:'{}'
+    });
+    if (!result.ok) throw new Error(result.error || 'بازسازی پژوهش ناموفق بود');
+    showMsg('نسخه جدید پژوهش ثبت شد؛ گزارش را بررسی کنید.', 'ok');
+    window.open('/lab_review.html?reqId=' + encodeURIComponent(reqId), '_blank');
+    await loadRequests(); await window.showDetail(reqId);
+  } catch(error) { showMsg('بازسازی پژوهش ناموفق بود: ' + error.message, 'err'); }
+};
+
+window.adminDeliver = async function(reqId) {
+  if (!confirm('گزارش پژوهش و خلاصه مصوب بررسی شده‌اند؟ فایل تحویل نهایی ساخته شود؟')) return;
+  showMsg('در حال ساخت و ذخیره فایل تحویل...', 'warn');
+  try {
+    const d = await api('/api/owner/request/' + encodeURIComponent(reqId) + '/approve', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    if (!d.ok) throw new Error(d.error || 'ساخت فایل تحویل ناموفق بود');
+    showMsg('فایل تحویل با موفقیت در پایگاه داده ذخیره شد.', 'ok');
+    await loadRequests();
+    await window.showDetail(reqId);
+    if (d.file_id) await window.downloadFile(d.file_id);
+  } catch (error) {
+    showMsg('تحویل نهایی ناموفق بود: ' + error.message, 'err');
+  }
+};
 
 window.adminReject = async function(reqId) {
   if (!confirm('درخواست ' + reqId + ' رد شود')) return;
@@ -284,10 +485,20 @@ window.adminReject = async function(reqId) {
   else { showMsg('خطا: ' + (d.error || ''), 'err'); }
 }
 
-$('btnRefresh').onclick = loadRequests;
-$('btnLogout').onclick = async () => { await api('/api/owner/logout', { method:'POST' }); localStorage.removeItem('gw_owner_token'); location.href = '/login.html'; };
+$('btnRefresh').onclick = () => loadRequests();
+$('btnLogout').onclick = () => {
+  const oldToken = token;
+  // خروج محلی نباید به پاسخ سرور وابسته باشد.
+  localStorage.removeItem('gw_owner_token');
+  localStorage.removeItem(LAST_SEEN_REQUEST_KEY);
+  token = null;
+  if (oldToken) fetch('/api/owner/logout', { method:'POST', headers:{'x-owner-token':oldToken}, keepalive:true }).catch(() => {});
+  location.replace('/login.html');
+};
 
-(async () => { if (await checkAuth()) loadRequests(); })();
+// بارگذاری مستقل: گیر کردن یک API نباید بخش دیگر پنل را متوقف کند.
+loadRequests();
+loadAiStatus();
 </script>
 </body>
 </html>

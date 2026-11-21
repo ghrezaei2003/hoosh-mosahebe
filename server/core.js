@@ -21,7 +21,7 @@ const GAPS = {
   concerns: "مهمترین دغدغه یا نگرانی شما در این پروه چیست",
   future_needs: "با توسعه فناوریهای هوشمند این سیستم در دو سال آینده باید چه قابلیتهایی داشته باشد",
   creative_ideas: "با وجود محدودیتها آیا ایده خلاقانهای دارید لطفا توضیح دهید.",
-  project_type: "ایده شما چه نوع پروهای است: فروشی مشارکتی یا عامالمنفعه"
+  project_type: "ایده شما چه نوع پروژه‌ای است: فروش، مشارکتی یا عام‌المنفعه؟"
 };
 
 const EXT_TO_TYPE = {
@@ -59,16 +59,25 @@ function sanitizeFilename(filename) {
 function detectFileType(filePath, originalName) {
   const ext = path.extname(originalName || filePath).toLowerCase();
   const type = EXT_TO_TYPE[ext];
-  if (!type) {
-    return { type: "unknown", valid: false, reason: "extension not recognized: " + (ext || "(none)") };
-  }
-  return { type: type, valid: true };
+  if (!type) return { type: "unknown", valid: false, reason: "extension not recognized: " + (ext || "(none)") };
+  let head;
+  try { head = fs.readFileSync(filePath); } catch { return { type, valid: false, reason: "file could not be read" }; }
+  const starts = (...bytes) => bytes.every((v, i) => head[i] === v);
+  let valid = false;
+  if (ext === ".pdf") valid = head.subarray(0, 5).toString("ascii") === "%PDF-";
+  else if (ext === ".png") valid = starts(0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a);
+  else if (ext === ".jpg" || ext === ".jpeg") valid = starts(0xff,0xd8,0xff);
+  else if (ext === ".doc") valid = starts(0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1);
+  else if (ext === ".docx" || ext === ".zip") valid = starts(0x50,0x4b,0x03,0x04) || starts(0x50,0x4b,0x05,0x06) || starts(0x50,0x4b,0x07,0x08);
+  else if (ext === ".rar") valid = head.subarray(0,7).toString("hex") === "526172211a0700" || head.subarray(0,8).toString("hex") === "526172211a070100";
+  else if (ext === ".txt") { const sample=head.subarray(0,Math.min(head.length,8192)); valid=!sample.includes(0)&&!sample.some(v=>v<0x09||(v>0x0d&&v<0x20)); }
+  return { type, valid, reason: valid ? undefined : "file signature does not match its extension" };
 }
 
-function checkKeywords(text) {
+async function checkKeywords(text) {
   if (!text) return { allowed: true };
   try {
-    const blocks = db.prepare("SELECT keyword, action FROM keyword_blocks").all();
+    const blocks = await db.prepare("SELECT keyword, action FROM keyword_blocks").all();
     for (const b of blocks) {
       if (text.includes(b.keyword)) {
         return { allowed: false, action: b.action, matched: b.keyword };
@@ -88,7 +97,48 @@ function checkKeywords(text) {
 // ==========================================
 // 3. لایه ارتباط با مدل‌های هوش مصنوعی (AI Bridge)
 // ==========================================
-function callLLM(port, systemPrompt, userPrompt) {
+async function callLLM(port, systemPrompt, userPrompt) {
+  // On hosted deployments, use a server-side OpenRouter key. Never expose it to the browser.
+  if (process.env.HOSTED_AI_ENABLED === "true") {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + apiKey,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.SITE_URL || "https://hoosh-mosahebe-gar-laboratory.onrender.com",
+          "X-Title": "Hoosh Interview Laboratory"
+        },
+        body: JSON.stringify({
+          model: process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt }
+          ],
+          temperature: 0.3
+        }),
+        signal: controller.signal
+      });
+      const raw = await response.text();
+      if (!response.ok) throw new Error("AI provider HTTP " + response.status + ": " + raw.slice(0, 300));
+      let data;
+      try { data = JSON.parse(raw); } catch { throw new Error("AI provider returned invalid JSON"); }
+      const content = data.choices?.[0]?.message?.content;
+      if (!content || typeof content !== "string") throw new Error("AI provider returned an empty response");
+      return content;
+    } catch (error) {
+      if (error.name === "AbortError") throw new Error("AI provider timeout after 45 seconds");
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  // Local development fallback: compatible OpenAI-style endpoints on ports 5001/5002.
   return new Promise((resolve, reject) => {
     const postData = JSON.stringify({
       model: "local-model",
@@ -98,44 +148,33 @@ function callLLM(port, systemPrompt, userPrompt) {
       ],
       temperature: 0.3
     });
-
-    const req = http.request(
-      {
-        hostname: "127.0.0.1",
-        port: port,
-        path: "/v1/chat/completions",
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(postData)
-        },
-        timeout: 600000
+    const req = http.request({
+      hostname: "127.0.0.1",
+      port,
+      path: "/v1/chat/completions",
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(postData)
       },
-      (res) => {
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => (body += chunk));
-        res.on("end", () => {
-          try {
-            const parsed = JSON.parse(body);
-            if (parsed.choices && parsed.choices.length > 0) {
-              resolve(parsed.choices[0].message.content);
-            } else {
-              reject(new Error("پاسخ مدل هوش مصنوعی خالی است"));
-            }
-          } catch (e) {
-            reject(new Error("خطا در پردازش پاسخ JSON مدل: " + e.message));
-          }
-        });
-      }
-    );
-
-    req.on("timeout", () => {
-      req.destroy();
-      reject(new Error("مهلت ارتباط با مدل هوش مصنوعی به پایان رسید (Timeout)"));
+      timeout: 60000
+    }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", chunk => body += chunk);
+      res.on("end", () => {
+        try {
+          const parsed = JSON.parse(body);
+          const content = parsed.choices?.[0]?.message?.content;
+          if (content) resolve(content);
+          else reject(new Error("پاسخ مدل هوش مصنوعی خالی است"));
+        } catch (error) {
+          reject(new Error("خطا در پردازش پاسخ مدل: " + error.message));
+        }
+      });
     });
-
-    req.on("error", (err) => reject(err));
+    req.on("timeout", () => { req.destroy(); reject(new Error("مهلت ارتباط با مدل محلی به پایان رسید")); });
+    req.on("error", reject);
     req.write(postData);
     req.end();
   });
@@ -144,23 +183,23 @@ function callLLM(port, systemPrompt, userPrompt) {
 // ==========================================
 // 4. مدیریت درخواست‌ها و مصاحبه‌ها (Database & Logic)
 // ==========================================
-function createRequest() {
+async function createRequest() {
   const reqId = newId("req");
   const itvId = newId("itv");
   const publicToken = crypto.randomBytes(16).toString("hex");
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO requests (id, public_token, status, created_at)
     VALUES (?, ?, 'in_progress', datetime('now'))
   `).run(reqId, publicToken);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO interviews (id, request_id, status, answers_json, max_questions, created_at)
     VALUES (?, ?, 'in_progress', '{}', 14, datetime('now'))
   `).run(itvId, reqId);
 
   try {
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO audit_log (actor_type, action, target_type, target_id, details)
       VALUES ('requester', 'request_created', 'request', ?, ?)
     `).run(reqId, 'درخواست و جلسه مصاحبه جدید با موفقیت ایجاد شد.');
@@ -169,12 +208,12 @@ function createRequest() {
   return { id: reqId, interview_id: itvId, public_token: publicToken };
 }
 
-function getRequestByToken(token) {
-  return db.prepare("SELECT * FROM requests WHERE public_token = ?").get(token);
+async function getRequestByToken(token) {
+  return await db.prepare("SELECT * FROM requests WHERE public_token = ?").get(token);
 }
 
-function getInterviewByToken(token) {
-  return db.prepare(`
+async function getInterviewByToken(token) {
+  return await db.prepare(`
     SELECT i.* 
     FROM interviews i
     JOIN requests r ON i.request_id = r.id
@@ -182,32 +221,34 @@ function getInterviewByToken(token) {
   `).get(token);
 }
 
-function nextQuestion(interview) {
+async function nextQuestion(interview) {
   if (!interview) return null;
-  const answers = typeof interview.answers_json === "string" 
-    ? JSON.parse(interview.answers_json || "{}") 
+  const answers = typeof interview.answers_json === "string"
+    ? JSON.parse(interview.answers_json || "{}")
     : (interview.answers_json || {});
+  const missing = Object.keys(GAPS).filter(key => !answers[key] || !String(answers[key].value || "").trim());
+  if (!missing.length) return null;
 
-  for (const key of Object.keys(GAPS)) {
-    if (!answers[key] || !answers[key].value) {
-      return { key, question: GAPS[key] };
-    }
-  }
-  return null;
+  // Derive the next topic only from saved answers. A stale current_gap
+  // (for example after a retry or two open tabs) must not reject a valid answer.
+  const key = missing[0];
+  return { key, question: GAPS[key] };
 }
 
-function submitAnswer(interviewId, key, value, certainty) {
-  const interview = db.prepare("SELECT * FROM interviews WHERE id = ?").get(interviewId);
+async function submitAnswer(interviewId, key, value, certainty) {
+  const interview = await db.prepare("SELECT * FROM interviews WHERE id = ?").get(interviewId);
   if (!interview) throw new Error("جلسه مصاحبه پیدا نشد.");
   if (interview.status !== "in_progress") throw new Error("این جلسه مصاحبه دیگر فعال نیست.");
   if (!GAPS[key]) throw new Error("کلید ورودی ارسالی معتبر نیست.");
+  if (typeof value !== "string" || !value.trim() || value.length > 5000) throw new Error("متن پاسخ نامعتبر است.");
+  if (!["reported", "unknown", "hypothesis", "verified", "skipped"].includes(certainty || "reported")) throw new Error("درجه اطمینان نامعتبر است.");
 
-  const check = checkKeywords(value);
+  const check = await checkKeywords(value);
   if (!check.allowed && check.action === "reject") {
-    db.prepare("UPDATE requests SET status = 'blocked' WHERE id = ?").run(interview.request_id);
-    db.prepare("UPDATE interviews SET status = 'abandoned' WHERE id = ?").run(interviewId);
+    await db.prepare("UPDATE requests SET status = 'blocked' WHERE id = ?").run(interview.request_id);
+    await db.prepare("UPDATE interviews SET status = 'abandoned' WHERE id = ?").run(interviewId);
     try {
-      db.prepare(`
+      await db.prepare(`
         INSERT INTO audit_log (actor_type, action, target_type, target_id, details)
         VALUES ('requester', 'request_blocked', 'request', ?, ?)
       `).run(interview.request_id, `محتوای نامعتبر: ${check.matched}`);
@@ -215,12 +256,25 @@ function submitAnswer(interviewId, key, value, certainty) {
     throw new Error("درخواست به دلیل نقض قواعد اخلاقی مسدود شد و برای بررسی مالک علامت‌گذاری شد.");
   }
 
-  const answers = typeof interview.answers_json === "string" 
-    ? JSON.parse(interview.answers_json || "{}") 
+  const originalAnswersJson = typeof interview.answers_json === "string"
+    ? interview.answers_json
+    : JSON.stringify(interview.answers_json || {});
+  const answers = typeof interview.answers_json === "string"
+    ? JSON.parse(interview.answers_json || "{}")
     : (interview.answers_json || {});
 
-  const expected = nextQuestion({ answers_json: answers });
-  if (!expected || expected.key !== key) throw new Error("پاسخ خارج از ترتیب سؤالها است.");
+  // Make answer submission safe to retry: if the same question was already
+  // saved (for example a double-click or a lost network response), return the
+  // current next question instead of treating the retry as an out-of-order answer.
+  if (answers[key] && String(answers[key].value || "").trim()) {
+    const alreadyNext = await nextQuestion({ answers_json: answers, max_questions: interview.max_questions });
+    return { ok: true, next: alreadyNext, duplicate: true };
+  }
+  const expected = await nextQuestion({ answers_json: answers, question_count: interview.question_count, max_questions: interview.max_questions });
+  // A stale browser tab may submit a question that is no longer current.
+  // Return the authoritative next question instead of turning this into a server error.
+  if (!expected) return { ok: true, next: null, stale: true };
+  if (expected.key !== key) return { ok: true, next: expected, stale: true };
   answers[key] = {
     value: String(value).slice(0, 5000),
     certainty: certainty || "reported",
@@ -228,9 +282,23 @@ function submitAnswer(interviewId, key, value, certainty) {
     at: new Date().toISOString()
   };
 
-    const next = nextQuestion({ answers_json: answers });
   const count = Object.keys(answers).filter(k => GAPS[k] && answers[k] && answers[k].value).length;
-  db.prepare("UPDATE interviews SET answers_json = ?, question_count = ?, current_gap = ? WHERE id = ?").run(JSON.stringify(answers), count, next ? next.key : null, interviewId);
+  const next = await nextQuestion({ answers_json: answers, question_count: count, max_questions: interview.max_questions });
+  // Optimistic concurrency guard: do not overwrite answers written by another tab/request.
+  const saved = await db.prepare(
+    "UPDATE interviews SET answers_json = ?, question_count = ?, current_gap = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND answers_json = ? AND status = 'in_progress'"
+  ).run(JSON.stringify(answers), count, next ? next.key : null, interviewId, originalAnswersJson);
+
+  if (!saved.changes) {
+    const latest = await db.prepare("SELECT * FROM interviews WHERE id = ?").get(interviewId);
+    const latestAnswers = typeof latest?.answers_json === "string"
+      ? JSON.parse(latest.answers_json || "{}")
+      : (latest?.answers_json || {});
+    if (latestAnswers[key] && String(latestAnswers[key].value || "").trim()) {
+      return { ok: true, next: await nextQuestion({ answers_json: latestAnswers }), duplicate: true };
+    }
+    return { ok: true, next: await nextQuestion({ answers_json: latestAnswers }), stale: true };
+  }
 
   return { ok: true, next };
 }
@@ -238,8 +306,8 @@ function submitAnswer(interviewId, key, value, certainty) {
 // ==========================================
 // 5. خلاصه‌سازی و پردازش گزارش‌ها (Rule-based & AI)
 // ==========================================
-function buildSummary(interviewId) {
-  const interview = db.prepare("SELECT * FROM interviews WHERE id = ?").get(interviewId);
+async function buildSummary(interviewId) {
+  const interview = await db.prepare("SELECT * FROM interviews WHERE id = ?").get(interviewId);
   if (!interview) throw new Error("مصاحبه یافت نشد");
 
   const answers = typeof interview.answers_json === "string" 
@@ -254,20 +322,20 @@ function buildSummary(interviewId) {
   }
 
   const sumId = newId("sum");
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO summaries (id, request_id, content_json, version, status, created_at)
     VALUES (?, ?, ?, 1, 'awaiting_approval', datetime('now'))
   `).run(sumId, interview.request_id, JSON.stringify({ answers, summary: md }));
 
   try {
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO summary_versions (id, summary_id, version, content_json, change_type, created_at)
       VALUES (?, ?, 1, ?, 'created', datetime('now'))
     `).run(newId("sv"), sumId, JSON.stringify({ answers, summary: md }));
   } catch (e) {}
 
-  db.prepare("UPDATE interviews SET status = 'completed' WHERE id = ?").run(interviewId);
-  db.prepare("UPDATE requests SET status = 'awaiting_summary_approval' WHERE id = ?").run(interview.request_id);
+  await db.prepare("UPDATE interviews SET status = 'completed' WHERE id = ?").run(interviewId);
+  await db.prepare("UPDATE requests SET status = 'awaiting_summary_approval' WHERE id = ?").run(interview.request_id);
 
   return { ok: true, summary_id: sumId, version: 1, content: md };
 }
@@ -324,21 +392,21 @@ function readSummaryText(sum) {
   } catch (e) { return String(sum.content_json); }
 }
 
-function approveSummary(summaryId) {
-  const sum = db.prepare("SELECT * FROM summaries WHERE id = ?").get(summaryId);
+async function approveSummary(summaryId) {
+  const sum = await db.prepare("SELECT * FROM summaries WHERE id = ?").get(summaryId);
   if (!sum) throw new Error("خلاصه مورد نظر یافت نشد.");
   if (sum.status === "approved") throw new Error("این خلاصه قبلاً تأیید شده است.");
 
-  db.prepare("UPDATE summaries SET status = 'approved', approved_at = datetime('now') WHERE id = ?").run(summaryId);
-  db.prepare("UPDATE requests SET status = 'summary_approved' WHERE id = ?").run(sum.request_id);
+  await db.prepare("UPDATE summaries SET status = 'approved', approved_at = datetime('now') WHERE id = ?").run(summaryId);
+  await db.prepare("UPDATE requests SET status = 'summary_approved' WHERE id = ?").run(sum.request_id);
 
   try {
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO summary_versions (id, summary_id, version, content_json, change_type, created_at)
       VALUES (?, ?, ?, ?, 'approved', datetime('now'))
     `).run(newId("sv"), sum.id, sum.version, sum.content_json);
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO audit_log (actor_type, action, target_type, target_id, details)
       VALUES ('requester', 'summary_approved', 'request', ?, ?)
     `).run(sum.request_id, 'خلاصه طرح تأیید شد.');
@@ -347,20 +415,17 @@ function approveSummary(summaryId) {
   return { ok: true };
 }
 
-function requestRevision(summaryId, note) {
-  const sum = db.prepare("SELECT * FROM summaries WHERE id = ?").get(summaryId);
+async function requestRevision(summaryId, note) {
+  const sum = await db.prepare("SELECT * FROM summaries WHERE id = ?").get(summaryId);
   if (!sum) throw new Error("خلاصه مورد نظر یافت نشد.");
-
-  db.prepare("UPDATE summaries SET status = 'needs_revision', revision_note = ? WHERE id = ?").run(note, summaryId);
-  db.prepare("UPDATE requests SET status = 'in_progress' WHERE id = ?").run(sum.request_id);
-
-  try {
-    db.prepare(`
-      INSERT INTO summary_versions (id, summary_id, version, content_json, change_type, created_at)
-      VALUES (?, ?, ?, ?, 'revision_requested', datetime('now'))
-    `).run(newId("sv"), sum.id, sum.version, sum.content_json);
-  } catch (e) {}
-
+  const revisedText = String(note || "").trim().slice(0, 30000);
+  if (revisedText.length < 30) throw new Error("متن اصلاح‌شده بیش از حد کوتاه است.");
+  let content = {};
+  try { content = JSON.parse(sum.content_json || "{}"); } catch {}
+  const revised = JSON.stringify({ ...content, summary: revisedText });
+  await db.prepare("UPDATE summaries SET status='awaiting_approval', content_json=?, revision_note=NULL WHERE id=?").run(revised, summaryId);
+  await db.prepare("UPDATE requests SET status='awaiting_summary_approval', updated_at=CURRENT_TIMESTAMP WHERE id=?").run(sum.request_id);
+  await db.prepare("INSERT INTO summary_versions (id, summary_id, version, content_json, change_type) VALUES (?, ?, ?, ?, 'requester_edited')").run(newId("sv"), sum.id, sum.version, revised);
   return { ok: true };
 }
 
@@ -368,10 +433,10 @@ function requestRevision(summaryId, note) {
 // 6. توابع تخصصی مورد نیاز سرور و آزمایشگاه
 // ==========================================
 async function generateLabReport(requestId) {
-  const interview = db.prepare("SELECT * FROM interviews WHERE request_id = ?").get(requestId);
+  const interview = await db.prepare("SELECT * FROM interviews WHERE request_id = ?").get(requestId);
   if (!interview) throw new Error("مصاحبه متناظر با این درخواست یافت نشد.");
 
-  const summary = db.prepare("SELECT * FROM summaries WHERE request_id = ? ORDER BY version DESC").get(requestId);
+  const summary = await db.prepare("SELECT * FROM summaries WHERE request_id = ? ORDER BY version DESC").get(requestId);
   const context = {
     requestId,
     answers: typeof interview.answers_json === "string" ? JSON.parse(interview.answers_json || "{}") : interview.answers_json,
@@ -393,26 +458,38 @@ async function generateLabReport(requestId) {
 }
 
 async function deliverFinalFile(requestId) {
-  const req = db.prepare("SELECT * FROM requests WHERE id = ?").get(requestId);
+  const req = await db.prepare("SELECT * FROM requests WHERE id = ?").get(requestId);
   if (!req) throw new Error("درخواست معتبر نیست.");
-
-  const summary = db.prepare("SELECT * FROM summaries WHERE request_id = ? ORDER BY version DESC").get(requestId);
-  const safeTitle = sanitizeFilename(req.id);
-  const outDir = path.join(__dirname, "..", "data", "deliveries");
-  
-  if (!fs.existsSync(outDir)) {
-    fs.mkdirSync(outDir, { recursive: true });
+  const summary = await db.prepare("SELECT * FROM summaries WHERE request_id = ? AND status='approved' ORDER BY version DESC").get(requestId);
+  if (!summary) throw new Error("خلاصه تأییدشده‌ای برای تحویل وجود ندارد.");
+  const permission = await db.prepare("SELECT id FROM research_permissions WHERE request_id=? AND owner_decision='granted' ORDER BY created_at DESC LIMIT 1").get(requestId);
+  const research = permission ? await db.prepare("SELECT content_json FROM research_reports WHERE request_id=? AND permission_id=?").get(requestId, permission.id) : null;
+  const attachments = await db.prepare("SELECT original_name, size_bytes, sha256 FROM uploaded_files WHERE request_id=? AND status='quarantined' ORDER BY created_at").all(requestId);
+  let researchContent = "پژوهش مستقلی ثبت نشده است.";
+  if (research && research.content_json) {
+    try {
+      const report = JSON.parse(research.content_json);
+      researchContent = report.analysis || report.executive_summary || "بسته پژوهشی اولیه آماده شده است.";
+      if (report.reviewer_findings) researchContent += "\n\n### بازبینی مستقل\n" + report.reviewer_findings;
+      if (report.sources && report.sources.length) researchContent += "\n\n### منابع\n" + report.sources.map(x => "- [" + x.title + "](" + x.url + ")\n  " + x.snippet).join("\n");
+      if (report.limitations && report.limitations.length) researchContent += "\n\n### محدودیت‌ها\n" + report.limitations.map(x => "- " + x).join("\n");
+    } catch {
+      researchContent = "محتوای گزارش پژوهشی قابل خواندن نیست.";
+    }
   }
-
-  const outFilePath = path.join(outDir, `deliverable_${safeTitle}.md`);
+  const safeTitle = sanitizeFilename(req.id);
+  const filename = `deliverable_${safeTitle}.md`;
+  const outDir = path.join(process.env.DATA_DIR || path.join(__dirname, "..", "data"), "deliveries");
+  if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+  const outFilePath = path.join(outDir, filename);
   const finalContent = `# بسته تحویل نهایی آزمایشگاه ابزارهای هوشمند\n` +
     `شناسه درخواست: ${req.id}\n` +
     `تاریخ تحویل: ${new Date().toISOString()}\n\n` +
-    `## خلاصه مصوب و مشخصات طرح\n` +
-    `${summary ? readSummaryText(summary) : "مستنداتی ثبت نشده است."}\n`;
-
+    `## خلاصه مصوب و مشخصات طرح\n${readSummaryText(summary)}\n\n` +
+    `## گزارش پژوهشی\n${researchContent}\n\n` +
+    `## مدارک دریافت‌شده\n${attachments.length ? attachments.map(x => "- " + x.original_name + " (" + x.size_bytes + " bytes; SHA-256: " + x.sha256 + ")").join("\n") : "مدرکی پیوست نشده است."}\n`;
   fs.writeFileSync(outFilePath, finalContent, "utf8");
-  return { ok: true, filePath: outFilePath };
+  return { ok: true, filePath: outFilePath, filename, content: finalContent };
 }
 
 // ==========================================

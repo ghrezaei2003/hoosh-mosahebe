@@ -1,0 +1,26 @@
+name: Validate free-host build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [deploy/free-postgres-migration]
+
+jobs:
+  syntax-and-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - run: node --check scripts/optimize-images.js
+      - run: node scripts/check-optimized-images.js
+      - run: node --check server/index.js
+      - run: node --check server/core.js
+      - run: node --check server/researcher.js
+      - run: node --check server/db.js
+      - run: node scripts/check-inline-js.js
+      - run: node scripts/test-researcher-pii.js
