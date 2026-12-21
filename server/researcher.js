@@ -1,8 +1,11 @@
-// Permission-gated research pipeline with explicit evidence classes and focused source collection.
-const db = require("./db");
+﻿// Permission-gated research pipeline with explicit evidence classes and focused source collection.
 const { assessEvidence, determineReadiness } = require("./research-quality");
 const crypto = require("crypto");
 const net = require("net");
+
+// Prevent duplicate research runs for the same request inside this Node process.
+// Concurrent callers receive the same promise and therefore the same report.
+const researchRunsInFlight = new Map();
 
 function newId(prefix) {
   return prefix + "_" + Date.now() + "_" + crypto.randomBytes(3).toString("hex");
@@ -12,12 +15,20 @@ const PII_PATTERNS = [
   { re: /09\d{9}/g, mask: "[PHONE_MASKED]" },
   { re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, mask: "[EMAIL_MASKED]" },
   { re: /\b\d{10}\b/g, mask: "[NATIONAL_ID_MASKED]" },
-  { re: /(?:رمز|پسورد|password)\s*[:=]\s*\S+/gi, mask: "[CREDENTIAL_REDACTED]" }
+  { re: /(?:رمز|پسورد|password|api[_ -]?key|token|secret)\s*[:=]\s*\S+/gi, mask: "[CREDENTIAL_REDACTED]" }
 ];
 
 function sanitizePII(value) {
   let clean = String(value == null ? "" : value);
   for (const pattern of PII_PATTERNS) clean = clean.replace(pattern.re, pattern.mask);
+
+  // Also redact configured provider secrets if they appear verbatim in an error.
+  const secrets = [
+    process.env.OPENROUTER_API_KEY,
+    process.env.OPENAI_API_KEY,
+    process.env.TAVILY_API_KEY
+  ].filter(secret => typeof secret === "string" && secret.length >= 8);
+  for (const secret of secrets) clean = clean.split(secret).join("[SECRET_REDACTED]");
   return clean;
 }
 
@@ -40,40 +51,104 @@ function extractVectors(summaryContent, answers) {
   return { requester_reports: requesterReports, verified_facts: verifiedFacts, hypotheses, ambiguities };
 }
 
-async function callResearchModel(systemPrompt, userPrompt, model, maxTokens = 6000) {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error("OPENROUTER_API_KEY is not configured");
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 90000);
-  try {
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + key,
-        "Content-Type": "application/json",
-        "HTTP-Referer": process.env.SITE_URL || "https://hoosh-mosahebe-gar-laboratory-2cyp.onrender.com",
-        "X-Title": "Hoosh Interview Laboratory"
-      },
-      body: JSON.stringify({
-        model: model || process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini",
-        messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
-        temperature: 0.15,
-        max_tokens: maxTokens
-      }),
-      signal: controller.signal
-    });
-    const raw = await response.text();
-    if (!response.ok) throw new Error("AI provider HTTP " + response.status + ": " + raw.slice(0, 250));
-    const data = JSON.parse(raw);
-    const result = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (typeof result !== "string" || !result.trim()) throw new Error("AI provider returned an empty response");
-    return result.trim();
-  } catch (error) {
-    if (error.name === "AbortError") throw new Error("AI provider timeout");
-    throw error;
-  } finally {
-    clearTimeout(timeout);
+function normalizeChatCompletionsUrl(baseUrl) {
+  const value = String(baseUrl || "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(value)) throw new Error("AI provider base_url must use http or https");
+  return /\/chat\/completions$/i.test(value) ? value : value + (/\/v1$/i.test(value) ? "/chat/completions" : "/v1/chat/completions");
+}
+
+function getResearchProviders() {
+  const providers = [];
+  const add = provider => {
+    if (!provider || !provider.base_url || !provider.api_key || !provider.model) return;
+    let url;
+    try { url = normalizeChatCompletionsUrl(provider.base_url); } catch { return; }
+    if (providers.some(item => item.url === url && item.model === provider.model)) return;
+    providers.push({ name: String(provider.name || "compatible_provider").slice(0, 80), url, api_key: provider.api_key, model: String(provider.model), use_requested_model: provider.use_requested_model === true });
+  };
+
+  // Existing primary configuration remains backward-compatible.
+  if (process.env.OPENROUTER_API_KEY) {
+    add({ name: "openrouter", base_url: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1", api_key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free", use_requested_model: true });
   }
+
+  // Optional ordered fallback providers. Store secrets in Render environment variables;
+  // this JSON contains environment-variable NAMES, never API key values.
+  if (process.env.RESEARCH_AI_FALLBACKS) {
+    try {
+      const configured = JSON.parse(process.env.RESEARCH_AI_FALLBACKS);
+      if (Array.isArray(configured)) for (const item of configured) {
+        if (!item || typeof item !== "object") continue;
+        const keyName = String(item.api_key_env || "");
+        add({ name: item.name, base_url: item.base_url, api_key: keyName ? process.env[keyName] : "", model: item.model || process.env.OPENAI_MODEL || "" });
+      }
+    } catch (error) {
+      // Configuration errors are surfaced only when no usable provider remains.
+      providers.configError = "RESEARCH_AI_FALLBACKS is not valid JSON";
+    }
+  }
+
+  // OpenAI-compatible credentials can be configured as a simple second provider.
+  if (process.env.OPENAI_BASE_URL && process.env.OPENAI_API_KEY) {
+    add({ name: "openai_compatible", base_url: process.env.OPENAI_BASE_URL, api_key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || process.env.OPENROUTER_MODEL || "" });
+  }
+  return providers;
+}
+
+function hasResearchAIProvider() {
+  return getResearchProviders().length > 0;
+}
+
+async function callResearchModel(systemPrompt, userPrompt, model, maxTokens = 6000) {
+  const providers = getResearchProviders();
+  if (!providers.length) {
+    throw new Error(providers.configError || "No research AI provider configured. Set OPENROUTER_API_KEY or RESEARCH_AI_FALLBACKS.");
+  }
+  const failures = [];
+  for (const provider of providers) {
+    const selectedModel = provider.use_requested_model ? (model || provider.model) : provider.model;
+    const controller = new AbortController();
+    // Long-context research models can need more than 90 seconds.
+    // Configure with RESEARCH_AI_TIMEOUT_MS (30s–300s); default is 240s.
+    const configuredTimeout = Number.parseInt(process.env.RESEARCH_AI_TIMEOUT_MS || "240000", 10);
+    const timeoutMs = Number.isFinite(configuredTimeout)
+      ? Math.min(300000, Math.max(30000, configuredTimeout))
+      : 240000;
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(provider.url, {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + provider.api_key,
+          "Content-Type": "application/json",
+          ...(provider.use_requested_model ? {
+            "HTTP-Referer": process.env.SITE_URL || "https://hoosh-mosahebe-gar-laboratory-2cyp.onrender.com",
+            "X-Title": "Hoosh Interview Laboratory"
+          } : {})
+        },
+        body: JSON.stringify({
+          model: selectedModel,
+          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
+          temperature: 0.15,
+          max_tokens: maxTokens
+        }),
+        signal: controller.signal
+      });
+      const raw = await response.text();
+      if (!response.ok) throw new Error("HTTP " + response.status + ": " + raw.slice(0, 220));
+      let data;
+      try { data = JSON.parse(raw); } catch { throw new Error("provider returned invalid JSON"); }
+      const result = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (typeof result !== "string" || !result.trim()) throw new Error("provider returned an empty response");
+      return { text: result.trim(), provider: provider.name, model: selectedModel };
+    } catch (error) {
+      const message = error && error.name === "AbortError" ? "timeout" : sanitizePII(error && error.message || error).slice(0, 260);
+      failures.push(provider.name + " (" + selectedModel + "): " + message);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  throw new Error("All configured AI providers failed: " + failures.join(" | "));
 }
 
 function projectAnswer(answers, key) {
@@ -161,7 +236,7 @@ async function collectSources(query) {
       signal: controller.signal
     });
     const raw = await response.text();
-    if (!response.ok) throw new Error("Web search provider HTTP " + response.status + ": " + raw.slice(0, 200));
+    if (!response.ok) throw new Error("Web search provider HTTP " + response.status + ": " + sanitizePII(raw).slice(0, 200));
     const data = JSON.parse(raw);
     const retrievedAt = new Date().toISOString();
     return (data.results || []).map(item => {
@@ -185,7 +260,7 @@ async function collectSources(query) {
 function runDeterministicQA(analysis, webDossier, sources, profile, reviewerStatus) {
   const text = String(analysis || "");
   const dossier = String(webDossier || "");
-  const combined = dossier + text;
+  const combined = dossier + text + (knowledgeText || '');
   const checks = {
     has_workflows: /گردش.?کار|جریان کار|workflow/i.test(text),
     has_requirements: /FR[- ]?\d|NFR[- ]?\d|معیار پذیرش/i.test(text),
@@ -210,8 +285,11 @@ function runDeterministicQA(analysis, webDossier, sources, profile, reviewerStat
   };
 }
 
-async function processResearch(requestId, permissionId, options = {}) {
-  const perm = await db.prepare("SELECT * FROM research_permissions WHERE id=?").get(permissionId);
+async function processResearchRun(requestId, permissionId, options = {}) {
+  const db = require("./db");
+  // ثبت شکست پژوهش به‌صورت رکورد failed تا پنل در حلقه‌ی تلاش بی‌پایان نیفتد.
+  try {
+   const perm = await db.prepare("SELECT * FROM research_permissions WHERE id=?").get(permissionId);
   if (!perm || perm.owner_decision !== "granted" || perm.request_id !== requestId) {
     return { ok: false, error: "invalid_or_rejected_permission" };
   }
@@ -282,15 +360,25 @@ async function processResearch(requestId, permissionId, options = {}) {
   };
 
   let report = base;
+  const knowledgeQuery = Object.values(answers || {})
+    .map(item => (item && typeof item === "object" ? item.value : item) || "")
+    .join(" ")
+    .slice(0, 500);
+  const knowledgeChunks = await fetchKnowledgeChunks(knowledgeQuery);
+  const knowledgeText = knowledgeChunks.length
+    ? "منابع داخلی گنجینه دانش:\n" + knowledgeChunks.map((c, i) => `[${i+1}] ${String(c).slice(0, 1200)}`).join("\n\n")
+    : "";
+
   let reportStatus = "prepared";
-  if (process.env.HOSTED_AI_ENABLED === "true" && process.env.OPENROUTER_API_KEY) {
+  if (process.env.HOSTED_AI_ENABLED === "true" && hasResearchAIProvider()) {
+    const modelRuns = [];
     const searchQueries = buildFocusedSearchQueries(answers, profile);
     const sources = [];
     const searchErrors = [];
     if (process.env.TAVILY_API_KEY) {
       const batches = await Promise.all(searchQueries.map(async query => {
         try { return await collectSources(query); }
-        catch (error) { searchErrors.push(error.message); return []; }
+        catch (error) { searchErrors.push(sanitizePII(error.message)); return []; }
       }));
       for (const batch of batches) for (const item of batch) {
         if (item.url && !sources.some(existing => existing.url === item.url)) sources.push(item);
@@ -313,10 +401,12 @@ async function processResearch(requestId, permissionId, options = {}) {
       "فقط بر اساس منابع داده‌شده بنویس. هر ادعای بیرونی باید ارجاع [S#] داشته باشد. اگر نتیجه جست‌وجو فقط snippet است، آن را شاهد محدود معرفی کن؛ جزئیات فنی را جعل نکن. منبع نامرتبط یا تبلیغاتی را کنار بگذار.",
       "خروجی فشرده و کاربردی، حداکثر ۱۲۰۰ کلمه، با این سرفصل‌ها: الگوهای مشابه قابل اقتباس؛ ابزارها و فناوری‌های مشخص؛ معماری مرجع پیشنهادی؛ گزینه‌های آفلاین/شبکه داخلی؛ ریسک‌های فنی و محدودیت‌ها؛ منابع کلیدی. حداکثر ۸ منبع واقعاً مفید را انتخاب کن."
     ].join("\n");
-    const webInput = JSON.stringify({ project_profile: profile, interview_context: safeAnswers, attachment_excerpts: base.attachment_excerpts, search_queries: searchQueries, candidate_sources: indexedSources });
+    const webInput = JSON.stringify({ project_profile: profile, interview_context: safeAnswers, attachment_excerpts: base.attachment_excerpts, search_queries: searchQueries, candidate_sources: indexedSources, internal_knowledge: knowledgeText });
     let webDossier = "جست‌وجوی وب منبع قابل استفاده‌ای فراهم نکرد؛ پیشنهادهای فنی بیرونی قابل اتکا نیستند.";
     if (indexedSources.length) {
-      webDossier = await callResearchModel(webSystem, webInput, process.env.OPENROUTER_WEB_MODEL || process.env.OPENROUTER_MODEL, 2200);
+      const webResult = await callResearchModel(webSystem, webInput, process.env.OPENROUTER_WEB_MODEL || process.env.OPENROUTER_MODEL, 2200);
+      webDossier = webResult.text;
+      modelRuns.push({ stage: "web_research", provider: webResult.provider, model: webResult.model });
     }
 
     const analystSystem = [
@@ -345,24 +435,30 @@ async function processResearch(requestId, permissionId, options = {}) {
       attachment_inventory: attachments.map(({extracted_text,...m})=>m),
       evidence_register: vectors,
       web_research_dossier: webDossier,
-      source_register: indexedSources
+      source_register: indexedSources,
+      internal_knowledge: knowledgeText
     });
-    const analysis = await callResearchModel(analystSystem, analystInput, process.env.OPENROUTER_MODEL, 4200);
+    const analysisResult = await callResearchModel(analystSystem, analystInput, process.env.OPENROUTER_MODEL, 4200);
+    const analysis = analysisResult.text;
+    modelRuns.push({ stage: "product_architecture", provider: analysisResult.provider, model: analysisResult.model });
 
     let reviewer = null;
     let reviewerStatus = "not_configured";
     if (process.env.OPENROUTER_REVIEW_MODEL) {
-      reviewerStatus = "completed";
+      reviewerStatus = "running";
       try {
-        reviewer = await callResearchModel(
+        const reviewerResult = await callResearchModel(
           "بازبین سخت‌گیر سند مهندسی محصول باش. فقط ایرادهای مسدودکننده ساخت، پیشنهاد فناوری بی‌منبع، ناسازگاری آفلاین/آنلاین، نیازمندی بدون معیار پذیرش و پیچیدگی نامتناسب را فهرست کن. حداکثر ۱۰ مورد؛ گزارش را بازنویسی نکن. فارسی و کوتاه.",
           analysis,
-          process.env.OPENROUTER_REVIEW_MODEL,
+          process.env.OPENROUTER_REVIEW_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free",
           1200
         );
+        reviewer = reviewerResult.text;
+        reviewerStatus = "completed";
+        modelRuns.push({ stage: "independent_review", provider: reviewerResult.provider, model: reviewerResult.model });
       } catch (error) {
         reviewerStatus = "failed";
-        reviewer = "بازبینی مستقل اجرا نشد: " + error.message;
+        reviewer = "بازبینی مستقل اجرا نشد: " + sanitizePII(error.message);
       }
     }
     let qualityGate = determineReadiness({
@@ -374,22 +470,26 @@ async function processResearch(requestId, permissionId, options = {}) {
     let finalAnalysis = analysis;
     if (reviewerStatus === "completed" && reviewer) {
       try {
-        finalAnalysis = await callResearchModel(
+        const revisionResult = await callResearchModel(
           "تو معمار ارشد محصول هستی. سند و ایرادهای بازبین مستقل را بررسی کن و نسخه اصلاح‌شده کامل سند را برگردان. همه ایرادهای مسدودکننده را رفع کن؛ ادعای بی‌منبع نساز؛ اگر داده‌ای موجود نیست فرضیه و آزمون کشف بنویس. فقط سند نهایی فارسی را برگردان.",
           JSON.stringify({ draft: analysis, reviewer_findings: reviewer, evidence_register: indexedSources }),
           process.env.OPENROUTER_MODEL,
           4800
         );
-        reviewer = await callResearchModel(
+        finalAnalysis = revisionResult.text;
+        modelRuns.push({ stage: "revision", provider: revisionResult.provider, model: revisionResult.model });
+        const finalReviewResult = await callResearchModel(
           "بازبین مستقل سخت‌گیر. فقط با یکی از دو قالب پاسخ بده: «بدون ایراد مسدودکننده» یا فهرست ایرادهای مسدودکننده. گردش‌کار، نیازمندی با معیار پذیرش، معماری و داده، امنیت، استقرار، منابع و تناسب فناوری را بسنج.",
           finalAnalysis,
-          process.env.OPENROUTER_REVIEW_MODEL,
+          process.env.OPENROUTER_REVIEW_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free",
           1200
         );
+        reviewer = finalReviewResult.text;
+        modelRuns.push({ stage: "final_review", provider: finalReviewResult.provider, model: finalReviewResult.model });
         reviewerStatus = /بدون ایراد مسدودکننده|no blocking issues/i.test(reviewer) ? "passed" : "findings_unresolved";
       } catch (error) {
         reviewerStatus = "failed";
-        reviewer = "چرخه اصلاح و بازبینی نهایی کامل نشد: " + error.message;
+        reviewer = "چرخه اصلاح و بازبینی نهایی کامل نشد: " + sanitizePII(error.message);
         finalAnalysis = analysis;
       }
     }
@@ -399,28 +499,33 @@ async function processResearch(requestId, permissionId, options = {}) {
       reviewerStatus,
       reviewerFindings: reviewer
     });
+    const deterministicQA = runDeterministicQA(finalAnalysis, webDossier, indexedSources, profile, reviewerStatus);
     const summaryMatch = finalAnalysis.match(/(?:^|\n)#{1,3}\s*(?:۱[.)-]?\s*)?تصمیم ساخت[\s\S]*?(?=\n#{1,3}\s|$)/i);
     report = {
       ...base,
-      meta: { ...base.meta, ai_research_executed: true, external_sources_collected: indexedSources.length > 0, pipeline: "web_research_then_product_architecture" },
+      meta: { ...base.meta, ai_research_executed: true, external_sources_collected: indexedSources.length > 0, pipeline: "web_research_then_product_architecture", model_runs: modelRuns },
       executive_summary: (summaryMatch ? summaryMatch[0] : finalAnalysis.slice(0,1800)).trim().slice(0,3500),
       analysis: finalAnalysis,
       web_research: webDossier,
+      internal_knowledge: knowledgeChunks,
+      internal_knowledge_count: knowledgeChunks.length,
       sources: indexedSources,
       reviewer_findings: reviewer,
       reviewer_status: reviewerStatus,
       quality_gate: qualityGate,
+      deterministic_qa: deterministicQA,
       search_queries: searchQueries,
       limitations: [
         ...(indexedSources.length ? [] : ["وب‌گرد منبع قابل استفاده‌ای برنگرداند؛ انتخاب فناوری و الگوهای بیرونی باید تکمیل شود."]),
         ...searchErrors.map(error => "خطای جست‌وجوی وب: " + error),
         ...(reviewerStatus !== "passed" ? ["بازبینی مستقل بدون عبور نهایی؛ گزارش برای شروع ساخت تأیید نشده است."] : []),
         ...qualityGate.blockers.map(item => "مانع کیفیت: " + item),
+        ...(deterministicQA.failed_checks.length ? ["کنترل ساختاری خودکار نیازمند توجه است: " + deterministicQA.failed_checks.join("، ")] : []),
         ...(attachments.some(x=>x.extraction_status === "blocked_unscanned") ? ["پیوست‌های قرنطینه‌شده تا زمان اسکن بدافزار و تغییر وضعیت به clean باز نمی‌شوند و فقط مشخصات فایل ثبت شده است."] : []),
         ...(attachments.some(x=>x.extraction_status === "file_too_large") ? ["محتوای پیوست‌های بیش از سقف ۵ مگابایت استخراج نشده است."] : [])
       ]
     };
-    reportStatus = qualityGate.readiness === "ready_for_build" ? "completed" : "needs_revision";
+    reportStatus = qualityGate.readiness === "ready_for_build" && deterministicQA.status === "passed" ? "completed" : "needs_revision";
   } else {
     report.limitations.push("هوش میزبانی‌شده فعال یا کلید ارائه‌دهنده تنظیم نیست؛ این خروجی پژوهش کامل نیست.");
   }
@@ -435,6 +540,48 @@ async function processResearch(requestId, permissionId, options = {}) {
     .run(reportStatus === "completed" ? "product_build_brief_completed" : "research_packet_prepared", reportId,
       JSON.stringify({ sources_count: report.sources.length, ai_research_executed: report.meta.ai_research_executed, reviewer_status: report.reviewer_status || "not_run", pipeline: "web_research_then_product_architecture" }));
   return { ok: true, report_id: reportId, status: reportStatus, readiness: report.quality_gate?.readiness || "not_evaluated", packet: report };
+  } catch (researchFailure) {
+    const failedId = newId("rep");
+    const failureMessage = sanitizePII(researchFailure && researchFailure.message || researchFailure).slice(0, 500);
+    const failedReport = {
+      meta: {
+        request_id: requestId,
+        permission_id: permissionId,
+        created_at: new Date().toISOString(),
+        ai_research_executed: false,
+        error: failureMessage,
+        report_purpose: "product_build_engineering_handoff"
+      },
+      status: "failed",
+      limitations: ["اجرای پژوهش با خطا متوقف شد: " + failureMessage]
+    };
+    try {
+      await db.prepare("INSERT INTO research_reports (id, request_id, permission_id, status, content_json, completed_at) VALUES (?, ?, ?, 'failed', ?, NULL)")
+        .run(failedId, requestId, permissionId, JSON.stringify(failedReport));
+      await db.prepare("UPDATE requests SET status='research_failed', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .run(requestId);
+      await db.prepare("INSERT INTO audit_log (actor_type, action, target_type, target_id, details) VALUES ('researcher','research_failed','research_report',?,?)")
+        .run(failedId, JSON.stringify({ error: failureMessage }));
+    } catch (recordError) {
+      console.error("Failed to persist research failure record:", sanitizePII(recordError && recordError.message || recordError));
+    }
+    return { ok: false, error: "research_processing_failed", message: failureMessage, report_id: failedId };
+  }
 }
 
-module.exports = { sanitizePII, extractVectors, inferProjectProfile, buildFocusedSearchQueries, isSafeEvidenceUrl, isIndependentEvidenceDomain, isAttachmentEligibleForExtraction, collectSources, runDeterministicQA, processResearch };
+// Coalesce duplicate calls in this process. The entry is removed after completion,
+// allowing a deliberate later retry after a failed or completed run.
+function processResearch(requestId, permissionId, options = {}) {
+  const key = String(requestId) + ":" + String(permissionId);
+  const existing = researchRunsInFlight.get(key);
+  if (existing) return existing;
+
+  const run = processResearchRun(requestId, permissionId, options);
+  researchRunsInFlight.set(key, run);
+  run.finally(() => {
+    if (researchRunsInFlight.get(key) === run) researchRunsInFlight.delete(key);
+  }).catch(() => {});
+  return run;
+}
+
+module.exports = { sanitizePII, extractVectors, inferProjectProfile, buildFocusedSearchQueries, isSafeEvidenceUrl, isIndependentEvidenceDomain, isAttachmentEligibleForExtraction, normalizeChatCompletionsUrl, getResearchProviders, hasResearchAIProvider, callResearchModel, collectSources, runDeterministicQA, processResearch };
