@@ -7,150 +7,77 @@
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Vazirmatn', Tahoma, sans-serif;
-    background: linear-gradient(-45deg, #e0e7ff, #f3e8ff, #dcfce7, #fef3c7);
-    background-size: 400% 400%;
-    animation: gradientBG 15s ease infinite;
-    color: #1e293b;
-    min-height: 100vh;
-    padding: 1rem;
-    direction: rtl;
-  }
+  body { font-family: 'Vazirmatn', Tahoma, sans-serif; background: linear-gradient(-45deg, #e0e7ff, #f3e8ff, #dcfce7, #fef3c7); background-size: 400% 400%; animation: gradientBG 15s ease infinite; color: #1e293b; min-height: 100vh; padding: 1rem; direction: rtl; }
   @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-  body::after {
-    content: ''; position: fixed; top: 0; left: -100%; width: 50%; height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
-    pointer-events: none; z-index: 9999; animation: shine 6s infinite;
-  }
+  body::after { content: ''; position: fixed; top: 0; left: -100%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent); pointer-events: none; z-index: 9999; animation: shine 6s infinite; }
   @keyframes shine { 0% { left: -100%; } 100% { left: 200%; } }
-  
   .wrap { max-width: 750px; margin: auto; z-index: 10; position: relative; }
-  
-  .header-box {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(147, 51, 234, 0.9));
-    padding: 1rem; border-radius: 16px; box-shadow: 0 8px 25px rgba(79, 70, 229, 0.3);
-    margin-bottom: 1.5rem; gap: 0.5rem;
-  }
+  .header-box { display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(147, 51, 234, 0.9)); padding: 1rem; border-radius: 16px; box-shadow: 0 8px 25px rgba(79, 70, 229, 0.3); margin-bottom: 1.5rem; gap: 0.5rem; }
   .header-box img { width: 70px; height: 70px; object-fit: contain; animation: floatLogo 3s ease-in-out infinite; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3)); }
   @keyframes floatLogo { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
   .header-box h1 { color: #fff; font-size: 1.4rem; margin: 0; }
-
-  .card {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    padding: 1.5rem; border-radius: 20px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
-    border: 2px solid #c7d2fe; margin-bottom: 1rem;
-    animation: fadeUp 0.6s ease-out forwards;
-  }
+  .card { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 1.5rem; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); border: 2px solid #c7d2fe; margin-bottom: 1rem; animation: fadeUp 0.6s ease-out forwards; }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-
-  .summary-text {
-    background: #f8fafc; padding: 1.2rem; border-radius: 12px; border: 1px solid #e2e8f0;
-    font-size: 1rem; line-height: 1.8; white-space: pre-wrap; margin-bottom: 1rem;
-    min-height: 150px;
-  }
-  
-  textarea {
-    width: 100%; padding: 1rem; border-radius: 12px; border: 1px solid #c7d2fe;
-    background: #fff; font-family: inherit; font-size: 1rem; resize: vertical;
-    min-height: 150px; margin-bottom: 1rem; display: none; outline: none;
-  }
+  .summary-text { background: #f8fafc; padding: 1.2rem; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 1rem; line-height: 1.8; white-space: pre-wrap; margin-bottom: 1rem; min-height: 150px; }
+  textarea { width: 100%; padding: 1rem; border-radius: 12px; border: 1px solid #c7d2fe; background: #fff; font-family: inherit; font-size: 1rem; resize: vertical; min-height: 150px; margin-bottom: 1rem; display: none; outline: none; }
   textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
-
-  .btn {
-    padding: 0.8rem 1.5rem; border: none; border-radius: 12px;
-    color: #fff; font-weight: 800; font-family: inherit; font-size: 1rem;
-    cursor: pointer; transition: all 0.2s; width: 100%;
-  }
+  .btn { padding: 0.8rem 1.5rem; border: none; border-radius: 12px; color: #fff; font-weight: 800; font-family: inherit; font-size: 1rem; cursor: pointer; transition: all 0.2s; width: 100%; }
   .btn:hover { transform: translateY(-2px); }
   .btn-success { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); }
   .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 4px 10px rgba(239, 68, 68, 0.3); }
   .btn-edit { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3); }
   .btn-send { background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 4px 10px rgba(99, 102, 241, 0.3); }
-  
   .row { display: flex; gap: 0.8rem; margin-top: 1rem; }
   .hidden { display: none !important; }
-  
   .small { font-size: 0.85rem; color: #64748b; text-align: center; margin-top: 0.8rem; }
   .error { color: #dc2626; font-weight: bold; }
   .ok { color: #16a34a; font-weight: bold; }
-  
   #fileInput { margin-bottom: 1rem; font-size: 0.9rem; }
   .file-item { background: #f1f5f9; padding: 0.8rem; border-radius: 8px; margin-bottom: 0.4rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; border: 1px solid #e2e8f0; }
-
-  @media (max-width: 600px) {
-    body { padding: 0.5rem; }
-    .header-box { padding: 0.8rem; }
-    .header-box h1 { font-size: 1.2rem; }
-    .card { padding: 1rem; }
-    .row { flex-direction: column; }
-  }
+  @media (max-width: 600px) { body { padding: 0.5rem; } .header-box { padding: 0.8rem; } .header-box h1 { font-size: 1.2rem; } .card { padding: 1rem; } .row { flex-direction: column; } }
 </style>
 </head>
 <body>
-
 <div class="wrap">
-  <div class="header-box">
-    <img src="/logo.png" alt="لوگو">
-    <h1>مصاحبه گر هوشمند درخواست ها و فضای کشف ایده ها</h1>
-  </div>
-
+  <div class="header-box"><img src="/logo.png" alt="لوگو"><h1>مصاحبه گر هوشمند درخواست ها و فضای کشف ایده ها</h1></div>
   <div id="msg" class="small" style="margin-bottom:0.5rem;"></div>
 
-  <!-- کارت بررسی خلاصه -->
   <div class="card" id="summaryCard">
     <h2 style="font-size:1.2rem; color:#4f46e5; margin-bottom:1rem; text-align:center;">خلاصه درخواست شما</h2>
-    
     <div class="summary-text" id="summaryText">در حال دریافت خلاصه...</div>
     <textarea id="editSummary"></textarea>
-
-    <!-- دکمههای اولیه -->
     <div class="row" id="actionRow">
-      <button class="btn btn-success" id="btnApprove"> تایید خلاصه</button>
-      <button class="btn btn-edit" id="btnEdit"> ویرایش</button>
-      <button class="btn btn-danger" id="btnReject"> رد درخواست</button>
+      <button class="btn btn-success" id="btnApprove">تایید خلاصه</button>
+      <button class="btn btn-edit" id="btnEdit">ویرایش</button>
+      <button class="btn btn-danger" id="btnReject">رد درخواست</button>
     </div>
-
-    <!-- دکمه ذخیره تغییرات (در حالت ویرایش) -->
-    <div class="row hidden" id="saveRow">
-      <button class="btn btn-send" id="btnSaveEdit"> ذخیره تغییرات</button>
-    </div>
+    <div class="row hidden" id="saveRow"><button class="btn btn-send" id="btnSaveEdit">ذخیره تغییرات</button></div>
   </div>
 
-  <!-- کارت آپلود مدارک (بعد از تایید) -->
   <div class="card hidden" id="uploadCard">
     <h2 style="font-size:1.2rem; color:#4f46e5; margin-bottom:1rem; text-align:center;">پیوست مستندات (اختیاری)</h2>
     <div class="small" style="margin-bottom:1rem; text-align:right;">حداکثر ۵ فایل؛ حداکثر حجم هر فایل ۵ مگابایت</div>
-    
     <input type="file" id="fileInput" multiple />
-    <button class="btn btn-send" id="btnUpload" style="margin-bottom:1rem;"> بارگذاری فایلها</button>
-    
+    <button class="btn btn-send" id="btnUpload" style="margin-bottom:1rem;">بارگذاری فایلها</button>
     <div id="fileList"></div>
-    
-    <button class="btn btn-success" id="btnSubmitFinal" style="margin-top:1.5rem;"> ارسال نهایی و دریافت کد رهگیری</button>
+    <button class="btn btn-success" id="btnSubmitFinal" style="margin-top:1.5rem;">ارسال نهایی و دریافت کد رهگیری</button>
     <div id="uploadMsg" class="small"></div>
   </div>
-  <!-- کارت کد رهگیری (بعد از ارسال نهایی) -->
-  <div class="card hidden" id="trackingCard" style="text-align: center;">
-    <h2 style="font-size:1.3rem; color:#16a34a; margin-bottom:1rem;"> درخواست شما با موفقیت ثبت شد</h2>
-    <p class="small" style="margin-bottom:1.5rem;">کد رهگیری زیر را کپی یا ذخیره کنید. با این کد میتوانید وضعیت درخواست خود را پیگیری کنید.</p>
-    
-    <div style="background: #e0e7ff; border: 2px dashed #6366f1; padding: 1.5rem; border-radius: 12px; margin-bottom:1.5rem;">
-      <div style="font-size: 0.9rem; color: #4f46e5; margin-bottom: 0.5rem;">کد رهگیری شما:</div>
-      <div id="trackingCodeDisplay" style="font-size: 1.4rem; font-weight: bold; font-family: monospace; direction: ltr; color: #1e293b; margin-bottom: 1rem;"></div>
-      
-      <div class="row" style="justify-content: center; gap: 0.5rem;">
-        <button class="btn" id="btnCopyCode" style="background: #3b82f6; color: #ffffff; border: 1px solid #2563eb; padding: 0.6rem 1.2rem; font-size: 0.9rem;"> کپی کد</button>
-        <button class="btn btn-success" id="btnSaveCode" style="padding: 0.6rem 1.2rem; font-size: 0.9rem;"> ذخیره در فایل</button>
+
+  <div class="card hidden" id="trackingCard" style="text-align:center;">
+    <h2 id="trackingHeading" style="font-size:1.3rem; color:#16a34a; margin-bottom:1rem;">درخواست شما با موفقیت ثبت شد</h2>
+    <p id="trackingDescription" class="small" style="margin-bottom:1.5rem;">کد رهگیری زیر را کپی یا ذخیره کنید. با این کد میتوانید وضعیت درخواست خود را پیگیری کنید.</p>
+    <div style="background:#e0e7ff; border:2px dashed #6366f1; padding:1.5rem; border-radius:12px; margin-bottom:1.5rem;">
+      <div style="font-size:0.9rem; color:#4f46e5; margin-bottom:0.5rem;">کد رهگیری شما:</div>
+      <div id="trackingCodeDisplay" style="font-size:1.4rem; font-weight:bold; font-family:monospace; direction:ltr; color:#1e293b; margin-bottom:1rem;"></div>
+      <div class="row" style="justify-content:center; gap:0.5rem;">
+        <button class="btn" id="btnCopyCode" style="background:#3b82f6; color:#fff; border:1px solid #2563eb; padding:0.6rem 1.2rem; font-size:0.9rem;">کپی کد</button>
+        <button class="btn btn-success" id="btnSaveCode" style="padding:0.6rem 1.2rem; font-size:0.9rem;">ذخیره در فایل</button>
       </div>
     </div>
-    
-    <div style="display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.5rem;">
-      <a id="btnTrackStatus" href="#" class="btn" style="display: inline-block; margin-top: 0.5rem; background: #0ea5e9; color: #ffffff; border: 1px solid #0284c7; font-weight: bold;"> پیگیری وضعیت درخواست</a>
-      <a href="/track_status.html" class="btn btn-primary" style="display:inline-block;margin-top:.5rem;text-decoration:none;">ادامه و پیگیری درخواست</a>
+    <div style="display:flex; gap:0.5rem; justify-content:center; margin-top:0.5rem;">
+      <a id="btnTrackStatus" href="#" class="btn" style="display:inline-block; margin-top:0.5rem; background:#0ea5e9; color:#fff; border:1px solid #0284c7; font-weight:bold;">پیگیری وضعیت درخواست</a>
+      <a href="/track_status.html" class="btn" style="display:inline-block; margin-top:0.5rem; text-decoration:none; background:#4f46e5;">ادامه و پیگیری درخواست</a>
     </div>
   </div>
 </div>
@@ -167,52 +94,155 @@ if (!token) {
 
 let currentSummaryId = null;
 let uploadedFiles = [];
+
 function escapeHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
 
 async function api(path, opts) {
-  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 20000);
-  try { const r = await fetch(path, { ...(opts || {}), cache: 'no-store', signal: controller.signal }); const data = await r.json().catch(() => ({})); if (data.ok === undefined) data.ok = r.ok; return { status: r.status, data }; }
-  finally { clearTimeout(timer); }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const r = await fetch(path, { ...(opts || {}), cache: 'no-store', signal: controller.signal });
+    const data = await r.json().catch(() => ({}));
+    if (data.ok === undefined) data.ok = r.ok;
+    return { status: r.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-// دریافت خلاصه تولید شده
+function showTracking(status) {
+  $('summaryCard').classList.add('hidden');
+  $('uploadCard').classList.add('hidden');
+  $('trackingCard').classList.remove('hidden');
+  $('trackingCodeDisplay').textContent = token;
+  $('btnTrackStatus').href = '/track_status.html?token=' + encodeURIComponent(token);
+
+  if (status === 'rejected') {
+    $('trackingHeading').textContent = 'این درخواست رد شده است';
+    $('trackingHeading').style.color = '#dc2626';
+    $('trackingDescription').textContent = 'وضعیت درخواست ثبت شده است. برای مشاهده جزئیات، از بخش پیگیری استفاده کنید.';
+  } else {
+    $('trackingHeading').textContent = 'درخواست شما با موفقیت ثبت شد';
+    $('trackingHeading').style.color = '#16a34a';
+    $('trackingDescription').textContent = 'کد رهگیری زیر را نگه دارید. با این کد میتوانید وضعیت درخواست خود را پیگیری کنید.';
+  }
+}
+
 async function loadSummary() {
-  $('summaryText').textContent = 'در حال دریافت خلاصه...'; $('btnApprove').disabled = true; $('btnEdit').disabled = true; $('btnReject').disabled = true; $('msg').textContent = '';
+  $('summaryCard').classList.remove('hidden');
+  $('uploadCard').classList.add('hidden');
+  $('trackingCard').classList.add('hidden');
+  $('summaryText').textContent = 'در حال دریافت خلاصه...';
+  $('btnApprove').disabled = true;
+  $('btnEdit').disabled = true;
+  $('btnReject').disabled = true;
+  $('msg').textContent = '';
   try {
-    const r = await api('/api/request/' + token + '/summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const r = await api('/api/request/' + encodeURIComponent(token) + '/summary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
     if (!r.data.ok || !r.data.summary_id || !r.data.content) throw new Error(r.data.error || 'خلاصه هنوز آماده دریافت نیست');
-    currentSummaryId = r.data.summary_id; $('summaryText').textContent = r.data.content; $('editSummary').value = r.data.content; $('btnApprove').disabled = false; $('btnEdit').disabled = false; $('btnReject').disabled = false;
+    currentSummaryId = r.data.summary_id;
+    $('summaryText').textContent = r.data.content;
+    $('editSummary').value = r.data.content;
+    $('btnApprove').disabled = false;
+    $('btnEdit').disabled = false;
+    $('btnReject').disabled = false;
   } catch (e) {
     $('summaryText').textContent = 'خلاصه بارگذاری نشد؛ اطلاعات درخواست محفوظ است. دوباره تلاش کنید.';
-    $('msg').textContent = e.name === 'AbortError' ? 'مهلت پاسخ سرور تمام شد.' : 'ارتباط با سرور برقرار نشد.';
-    let retry = $('btnRetrySummary'); if (!retry) { retry = document.createElement('button'); retry.id = 'btnRetrySummary'; retry.className = 'btn btn-send'; retry.textContent = 'تلاش دوباره برای بارگذاری خلاصه'; retry.onclick = loadSummary; $('msg').appendChild(retry); }
+    $('msg').textContent = e.name === 'AbortError' ? 'مهلت پاسخ سرور تمام شد.' : (e.message || 'ارتباط با سرور برقرار نشد.');
+    let retry = $('btnRetrySummary');
+    if (!retry) {
+      retry = document.createElement('button');
+      retry.id = 'btnRetrySummary';
+      retry.className = 'btn btn-send';
+      retry.textContent = 'تلاش دوباره برای بارگذاری خلاصه';
+      retry.onclick = loadSummary;
+      $('msg').appendChild(retry);
+    }
   }
 }
 
-// دکمه تایید
+// ابتدا وضعیت پایدار سمت سرور بررسی می‌شود؛ در صورت خطا، خلاصه دوباره درخواست نمی‌شود.
+async function restoreWorkflowState() {
+  $('summaryCard').classList.add('hidden');
+  $('uploadCard').classList.add('hidden');
+  $('trackingCard').classList.add('hidden');
+  $('msg').textContent = 'در حال بازیابی وضعیت درخواست...';
+
+  try {
+    const result = await api('/api/request/' + encodeURIComponent(token) + '/status', { method: 'GET' });
+    if (!result.data.ok) throw new Error(result.data.error || 'status_lookup_failed');
+
+    const status = result.data.status;
+    const summaryStatus = result.data.summary_status;
+
+    if (status === 'submitted' || status === 'research_permitted' ||
+        status === 'ready_for_delivery' || status === 'rejected' ||
+        String(result.data.workflow?.code || '').startsWith('research_report_')) {
+      $('msg').textContent = '';
+      showTracking(status);
+      return;
+    }
+
+    if (summaryStatus === 'approved' || status === 'summary_approved') {
+      $('msg').textContent = '';
+      $('summaryCard').classList.add('hidden');
+      $('trackingCard').classList.add('hidden');
+      $('uploadCard').classList.remove('hidden');
+      return;
+    }
+
+    if (status === 'awaiting_summary_approval' || status === 'in_progress' || !summaryStatus) {
+      $('msg').textContent = '';
+      await loadSummary();
+      return;
+    }
+
+    // وضعیت ناشناخته را به‌اشتباه به مرحله تأیید خلاصه برنمی‌گردانیم.
+    throw new Error('وضعیت درخواست قابل تشخیص نیست: ' + status);
+  } catch (error) {
+    $('msg').textContent = 'بازیابی وضعیت از سرور ممکن نشد. برای جلوگیری از ایجاد مرحله تکراری، خلاصه دوباره بارگذاری نشد. ' + (error.message || '');
+    let retry = $('btnRetryState');
+    if (!retry) {
+      retry = document.createElement('button');
+      retry.id = 'btnRetryState';
+      retry.className = 'btn btn-send';
+      retry.textContent = 'تلاش دوباره برای بازیابی وضعیت';
+      retry.onclick = restoreWorkflowState;
+      $('msg').appendChild(retry);
+    }
+  }
+}
+
+// تأیید خلاصه
 $('btnApprove').onclick = async () => {
   if (!currentSummaryId) {
-    $('msg').innerHTML = '<span class="error">شناسه خلاصه موجود نیست؛ صفحه را تازه‌سازی کنید.</span>';
+    $('msg').textContent = 'شناسه خلاصه موجود نیست.';
     return;
   }
-  const result = await api('/api/summary/' + currentSummaryId + '/approve', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token })
-  });
-  if (!result.data.ok) {
-    $('msg').innerHTML = '<span class="error">تأیید خلاصه انجام نشد: ' + (result.data.error || 'خطای سرور') + '</span>';
-    return;
+  $('btnApprove').disabled = true;
+  try {
+    const result = await api('/api/summary/' + encodeURIComponent(currentSummaryId) + '/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    });
+    if (!result.data.ok) throw new Error(result.data.error || 'خطای سرور');
+    $('summaryCard').classList.add('hidden');
+    $('uploadCard').classList.remove('hidden');
+    $('msg').textContent = 'خلاصه تأیید شد. لطفاً مستندات خود را بارگذاری کنید.';
+  } catch (error) {
+    $('msg').textContent = 'تأیید خلاصه انجام نشد: ' + error.message;
+    $('btnApprove').disabled = false;
   }
-  $('actionRow').classList.add('hidden');
-  $('summaryText').classList.add('hidden');
-  $('uploadCard').classList.remove('hidden');
-  $('msg').innerHTML = '<span class="ok">خلاصه تأیید شد. لطفاً مستندات خود را بارگذاری کنید.</span>';
 };
 
-// دکمه ویرایش
+// ویرایش خلاصه
 $('btnEdit').onclick = () => {
   $('summaryText').classList.add('hidden');
   $('editSummary').style.display = 'block';
@@ -220,21 +250,20 @@ $('btnEdit').onclick = () => {
   $('saveRow').classList.remove('hidden');
 };
 
-// دکمه ذخیره ویرایش
 $('btnSaveEdit').onclick = async () => {
   const newText = $('editSummary').value.trim();
   if (!currentSummaryId) {
-    $('msg').innerHTML = '<span class="error">شناسه خلاصه موجود نیست؛ صفحه را تازه‌سازی کنید.</span>';
+    $('msg').textContent = 'شناسه خلاصه موجود نیست.';
     return;
   }
   if (newText.length < 30) {
-    $('msg').innerHTML = '<span class="error">متن اصلاح‌شده باید دست‌کم ۳۰ نویسه باشد.</span>';
+    $('msg').textContent = 'متن اصلاح‌شده باید دست‌کم ۳۰ نویسه باشد.';
     return;
   }
   $('btnSaveEdit').disabled = true;
   $('msg').textContent = 'در حال ذخیره تغییرات...';
   try {
-    const result = await api('/api/summary/' + currentSummaryId + '/revision', {
+    const result = await api('/api/summary/' + encodeURIComponent(currentSummaryId) + '/revision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, note: newText })
@@ -245,15 +274,15 @@ $('btnSaveEdit').onclick = async () => {
     $('editSummary').style.display = 'none';
     $('saveRow').classList.add('hidden');
     $('actionRow').classList.remove('hidden');
-    $('msg').innerHTML = '<span class="ok">تغییرات ذخیره شد. لطفاً خلاصهٔ اصلاح‌شده را دوباره تأیید کنید.</span>';
+    $('msg').textContent = 'تغییرات ذخیره شد. لطفاً خلاصه اصلاح‌شده را دوباره تأیید کنید.';
   } catch (error) {
-    $('msg').innerHTML = '<span class="error">ذخیره تغییرات ناموفق بود: ' + error.message + '</span>';
+    $('msg').textContent = 'ذخیره تغییرات ناموفق بود: ' + error.message;
   } finally {
     $('btnSaveEdit').disabled = false;
   }
 };
 
-// رد درخواست با ثبت قطعی در سرور
+// رد درخواست
 $('btnReject').onclick = async () => {
   if (!confirm('آیا از رد کردن درخواست اطمینان دارید؟ پس از ثبت، ادامه این درخواست ممکن نیست.')) return;
   const btn = $('btnReject');
@@ -266,93 +295,118 @@ $('btnReject').onclick = async () => {
       body: '{}'
     });
     if (!result.data.ok) throw new Error(result.data.error || 'ثبت رد درخواست ناموفق بود');
-    document.body.innerHTML = '<div style="padding:2rem;text-align:center;font-family:Tahoma"><h2 style="color:#dc2626">درخواست شما با موفقیت رد شد.</h2><p>وضعیت درخواست ثبت شد. با تشکر از وقت شما.</p><a href="/" style="color:#4f46e5">بازگشت به صفحه اصلی</a></div>';
+    showTracking('rejected');
   } catch (error) {
     $('msg').textContent = 'رد درخواست ثبت نشد: ' + error.message;
     btn.disabled = false;
   }
 };
 
-// آپلود فایلها
+// بارگذاری فایل‌ها
 $('btnUpload').onclick = async () => {
   const files = $('fileInput').files;
-  if (!files || files.length === 0) { $('uploadMsg').innerHTML = '<span class="error">فایلی انتخاب نشده</span>'; return; }
-  if (uploadedFiles.length + files.length > 5) { $('uploadMsg').innerHTML = '<span class="error">حداکثر ۵ فایل مجاز است.</span>'; return; }
-  if ([...files].some(file => file.size > 5 * 1024 * 1024)) { $('uploadMsg').innerHTML = '<span class="error">حجم هر فایل باید حداکثر ۵ مگابایت باشد.</span>'; return; }
-  if ([...files].some(file => file.size > 5 * 1024 * 1024)) { $('uploadMsg').innerHTML = '<span class="error">حجم هر فایل باید حداکثر ۵ مگابایت باشد.</span>'; return; }
-  
-  $('uploadMsg').innerHTML = '<span class="ok">در حال بارگذاری...</span>';
-  for (const f of files) {
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch('/api/request/' + token + '/upload', { method: 'POST', body: fd });
-    const d = await r.json();
-    if (d.ok) {
-      uploadedFiles.push(d);
-      $('fileList').innerHTML += '<div class="file-item"><span> ' + escapeHtml(f.name) + '</span><span>' + Math.round(f.size/1024) + 'KB</span></div>';
-    } else {
-      $('uploadMsg').innerHTML = '<span class="error">خطا در ' + f.name + ': ' + (d.error || '') + '</span>';
-    }
+  if (!files || files.length === 0) {
+    $('uploadMsg').textContent = 'فایلی انتخاب نشده است.';
+    return;
   }
-  $('uploadMsg').innerHTML = '<span class="ok"> ' + uploadedFiles.length + ' فایل بارگذاری شد</span>';
+  if (uploadedFiles.length + files.length > 5) {
+    $('uploadMsg').textContent = 'حداکثر ۵ فایل مجاز است.';
+    return;
+  }
+  if ([...files].some(file => file.size > 5 * 1024 * 1024)) {
+    $('uploadMsg').textContent = 'حجم هر فایل باید حداکثر ۵ مگابایت باشد.';
+    return;
+  }
+
+  $('btnUpload').disabled = true;
+  $('uploadMsg').textContent = 'در حال بارگذاری...';
+  let successCount = 0;
+  try {
+    for (const file of files) {
+      const form = new FormData();
+      form.append('file', file);
+      const response = await fetch('/api/request/' + encodeURIComponent(token) + '/upload', {
+        method: 'POST',
+        body: form,
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || ('upload_http_' + response.status));
+      uploadedFiles.push(data);
+      successCount++;
+      const item = document.createElement('div');
+      item.className = 'file-item';
+      const name = document.createElement('span');
+      name.textContent = file.name;
+      const size = document.createElement('span');
+      size.textContent = Math.round(file.size / 1024) + 'KB';
+      item.append(name, size);
+      $('fileList').appendChild(item);
+    }
+    $('uploadMsg').textContent = successCount + ' فایل بارگذاری شد.';
+    $('fileInput').value = '';
+  } catch (error) {
+    $('uploadMsg').textContent = 'بارگذاری کامل نشد: ' + error.message + '؛ فایل‌های موفق قبلی ثبت شده‌اند.';
+  } finally {
+    $('btnUpload').disabled = false;
+  }
 };
 
-// ارسال نهایی (نمایش کد رهگیری + فراخوانی هوش)
-let isFinalSubmitted = false;
+// ثبت نهایی
 $('btnSubmitFinal').onclick = async () => {
   const btn = $('btnSubmitFinal');
   btn.disabled = true;
   $('uploadMsg').textContent = 'در حال ثبت نهایی درخواست...';
   try {
-    const res = await fetch('/api/request/' + token + '/submit', {
+    const result = await api('/api/request/' + encodeURIComponent(token) + '/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}'
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) throw new Error(data.error || 'ثبت نهایی انجام نشد');
-
-    isFinalSubmitted = true;
-    $('uploadCard').classList.add('hidden');
-    $('trackingCard').classList.remove('hidden');
-    $('trackingCodeDisplay').textContent = token;
-    $('btnTrackStatus').href = '/track_status.html?token=' + encodeURIComponent(token);
-  } catch (e) {
-    $('uploadMsg').textContent = 'ثبت نهایی ناموفق بود: ' + e.message;
+    if (!result.data.ok) throw new Error(result.data.error || 'ثبت نهایی انجام نشد');
+    $('uploadMsg').textContent = '';
+    showTracking('submitted');
+  } catch (error) {
+    // اگر پاسخ شبکه قطع شده باشد، ابتدا وضعیت واقعی را از سرور بازیابی می‌کنیم.
+    $('uploadMsg').textContent = 'پاسخ ثبت نهایی دریافت نشد؛ در حال بررسی وضعیت ثبت...';
+    try {
+      const state = await api('/api/request/' + encodeURIComponent(token) + '/status', { method: 'GET' });
+      if (state.data.ok && ['submitted', 'research_permitted', 'ready_for_delivery'].includes(state.data.status)) {
+        showTracking(state.data.status);
+        return;
+      }
+    } catch (_) {}
+    $('uploadMsg').textContent = 'ثبت نهایی تأیید نشد: ' + error.message;
     btn.disabled = false;
   }
 };
 
-// کپی کد رهگیری
 $('btnCopyCode').onclick = () => {
   const code = token;
-  navigator.clipboard.writeText(code).then(() => alert(' کد رهگیری کپی شد!')).catch(() => {
-    const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); alert(' کد رهگیری کپی شد!');
+  navigator.clipboard.writeText(code).then(() => alert('کد رهگیری کپی شد!')).catch(() => {
+    const textarea = document.createElement('textarea');
+    textarea.value = code;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textarea);
+    alert('کد رهگیری کپی شد!');
   });
 };
 
-// ذخیره کد در فایل
 $('btnSaveCode').onclick = () => {
-  const text = 'کد رهگیری شما: ' + token + '\nتاریخ: ' + new Date().toLocaleString('fa-IR');
-  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const content = 'کد رهگیری شما: ' + token + '\nتاریخ: ' + new Date().toLocaleString('fa-IR');
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'tracking_code_' + token + '.txt';
-  a.click();
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'tracking_code_' + token + '.txt';
+  link.click();
   URL.revokeObjectURL(url);
 };
 
-// شروع
-if (!isFinalSubmitted) {
-  loadSummary();
-}
+// شروع صفحه: وضعیت سرور مرجع اصلی است، نه متغیر حافظه‌ای مرورگر.
+restoreWorkflowState();
 </script>
-</body>
+<script type="module" src="/dana-widget-v2.js?v=1"></script></body>
 </html>
-
-
-
-
-
-
-

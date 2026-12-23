@@ -100,44 +100,46 @@ async function checkKeywords(text) {
 async function callLLM(port, systemPrompt, userPrompt) {
   // On hosted deployments, use a server-side OpenRouter key. Never expose it to the browser.
   if (process.env.HOSTED_AI_ENABLED === "true") {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
+    const base = (process.env.CLOUDFLARE_WORKER_URL || "https://dry-tree-8e1b.ghrezaei1399.workers.dev").replace(/\/+$/, "");
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
-    try {
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const timeout = setTimeout(() => controller.abort(), 90000);
+
+    async function askAgent(agent, messages) {
+      const response = await fetch(base + "/api/agents/" + agent, {
         method: "POST",
-        headers: {
-          "Authorization": "Bearer " + apiKey,
-          "Content-Type": "application/json",
-          "HTTP-Referer": process.env.SITE_URL || "https://hoosh-mosahebe-gar-laboratory.onrender.com",
-          "X-Title": "Hoosh Interview Laboratory"
-        },
-        body: JSON.stringify({
-          model: process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini",
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt }
-          ],
-          temperature: 0.3
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages }),
         signal: controller.signal
       });
       const raw = await response.text();
-      if (!response.ok) throw new Error("AI provider HTTP " + response.status + ": " + raw.slice(0, 300));
-      let data;
-      try { data = JSON.parse(raw); } catch { throw new Error("AI provider returned invalid JSON"); }
-      const content = data.choices?.[0]?.message?.content;
-      if (!content || typeof content !== "string") throw new Error("AI provider returned an empty response");
-      return content;
+      if (!response.ok) throw new Error("Cloudflare AI HTTP " + response.status + ": " + raw.slice(0, 300));
+      const data = JSON.parse(raw);
+      if (!data.reply || typeof data.reply !== "string") throw new Error("Cloudflare AI returned an empty response");
+      return data.reply;
+    }
+
+    try {
+      const messages = [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ];
+      const analysis = await askAgent("analyst", messages);
+
+      if (port === 5001) {
+        return await askAgent("supervisor", [
+          { role: "system", content: "خروجی تحلیل‌گر را از نظر دقت، انسجام و انطباق با پاسخ‌های واقعی بررسی کن و نسخه نهایی اصلاح‌شده را ارائه بده. اطلاعات تازه اختراع نکن." },
+          { role: "user", content: "درخواست اصلی:\n" + userPrompt + "\n\nخروجی تحلیل‌گر:\n" + analysis }
+        ]);
+      }
+
+      return analysis;
     } catch (error) {
-      if (error.name === "AbortError") throw new Error("AI provider timeout after 45 seconds");
+      if (error.name === "AbortError") throw new Error("Cloudflare AI timeout after 90 seconds");
       throw error;
     } finally {
       clearTimeout(timeout);
     }
   }
-
   // Local development fallback: compatible OpenAI-style endpoints on ports 5001/5002.
   return new Promise((resolve, reject) => {
     const postData = JSON.stringify({
